@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 
 from ..config import InputConfig
-from ..events import Action, Command
+from ..events import Action, Command, physical_action
 from ..install import install_hint
 
 _log = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ class InputWatcher:
             except ValueError:
                 _log.warning("keymap refers to unknown action %r", action_name)
                 continue
+            action = physical_action(action)
             for key in keys if isinstance(keys, (list, tuple)) else [keys]:
                 mapping[str(key).upper()] = action
         return mapping

@@ -47,6 +47,20 @@ class Action(StrEnum):
     QUIT = "quit"
 
 
+def physical_action(action: Action) -> Action:
+    """What a key or button bound to ``action`` should do when pressed.
+
+    ``pause`` over MQTT or HTTP means *pause*, and its partner ``resume``
+    exists for that reason.  A key or a button has nothing to send the second
+    half with: bound to ``pause`` it could stop the slideshow and never start
+    it again, which is what the shipped keymap did with P (reader report, Nov
+    2026).  So in the room, ``pause`` toggles -- as readers expect from picframe, and as a
+    tap on the touch screen already does.  ``resume`` stays a plain resume for
+    anyone who has bound a key of their own to it.
+    """
+    return Action.TOGGLE_PAUSE if action is Action.PAUSE else action
+
+
 @dataclass
 class Command:
     action: Action

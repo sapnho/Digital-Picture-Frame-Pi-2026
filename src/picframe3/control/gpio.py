@@ -13,7 +13,7 @@ import logging
 from typing import Any
 
 from ..config import InputConfig
-from ..events import Action, Command
+from ..events import Action, Command, physical_action
 from ..install import install_hint
 
 _log = logging.getLogger(__name__)
@@ -41,6 +41,7 @@ class GpioButtons:
             except ValueError:
                 _log.warning("gpio_buttons refers to unknown action %r", action_name)
                 continue
+            action = physical_action(action)
             try:
                 button = Button(int(pin), pull_up=self.config.gpio_pull_up,
                                 bounce_time=0.05, hold_time=1.0)

@@ -198,7 +198,7 @@ Keyboard, touchscreen, mouse and GPIO buttons.
 | `gpio_buttons` | mapping | `{}` | BCM pin numbers, e.g. `{"next": 17, "pause": 27}`. *(takes effect on restart)* |
 | `gpio_pull_up` | boolean | `True` | Buttons wired to ground, which is the usual way. *(takes effect on restart)* *(advanced)* |
 | `wake_on_input` | boolean | `True` | Any button press turns the screen back on. *(takes effect on restart)* |
-| `keymap` | mapping | `{'next': ['KEY_RIGHT', 'KEY_SPACE', 'KEY_DOWN'], 'previous': ['KEY_LEFT', 'KEY_UP'], 'pause': ['KEY_P'], 'display_toggle': ['KEY_O'], 'info_toggle': ['KEY_I'], 'clock_toggle': ['KEY_C'], 'delete': ['KEY_DELETE'], 'quit': ['KEY_ESC', 'KEY_Q']}` | evdev key names per action, e.g. `KEY_RIGHT`. *(takes effect on restart)* *(advanced)* |
+| `keymap` | mapping | `{'next': ['KEY_RIGHT', 'KEY_SPACE', 'KEY_DOWN'], 'previous': ['KEY_LEFT', 'KEY_UP'], 'pause': ['KEY_P'], 'display_toggle': ['KEY_O'], 'info_toggle': ['KEY_I'], 'clock_toggle': ['KEY_C'], 'delete': ['KEY_DELETE'], 'quit': ['KEY_ESC', 'KEY_Q']}` | evdev key names per action, e.g. `KEY_RIGHT`. A key bound to `pause` toggles: one press pauses, the next carries on (the same holds for `gpio_buttons`). *(takes effect on restart)* *(advanced)* |
 
 ## `power`
 
