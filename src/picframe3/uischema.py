@@ -183,7 +183,8 @@ NOTES = {
     "input.gpio_buttons": "BCM pin numbers, e.g. `{\"next\": 17, \"pause\": 27}`.",
     "input.gpio_pull_up": "Buttons wired to ground, which is the usual way.",
     "input.wake_on_input": "Any button press turns the screen back on.",
-    "input.keymap": "evdev key names per action, e.g. `KEY_RIGHT`.",
+    "input.keymap": "evdev key names per action, e.g. `KEY_RIGHT`. A key bound to "
+                    "`pause` toggles: one press pauses, the next carries on.",
     "power.enabled": "Named `enabled`, not `on`: YAML reads a bare `on:` key as a boolean.",
     "power.schedule": "`{\"all\": [\"22:30-07:00\"]}` — ranges may cross midnight, and weekday names work in place of `all`.",
     "power.dim_schedule": "`{\"19:00-22:30\": 0.45}` — brightness, not on/off.",

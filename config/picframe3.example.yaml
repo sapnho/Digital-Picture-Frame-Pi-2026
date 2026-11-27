@@ -354,7 +354,8 @@ input:
   gpio_buttons: {}        # BCM pin numbers, e.g. {"next": 17, "pause": 27}. (restart)
   gpio_pull_up: true      # Buttons wired to ground, which is the usual way. (restart) (advanced)
   wake_on_input: true     # Any button press turns the screen back on. (restart)
-  # evdev key names per action, e.g. KEY_RIGHT. (restart) (advanced)
+  # evdev key names per action, e.g. KEY_RIGHT. A key bound to pause
+  # toggles: one press pauses, the next carries on. (restart) (advanced)
   keymap:
     next: [KEY_RIGHT, KEY_SPACE, KEY_DOWN]
     previous: [KEY_LEFT, KEY_UP]
