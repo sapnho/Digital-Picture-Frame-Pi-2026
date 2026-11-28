@@ -89,6 +89,8 @@ class FakeGst:
     class ElementFactory:
         @staticmethod
         def make(name, _):
+            if not name.startswith("playbin"):
+                return types.SimpleNamespace(factory=name)
             FakeGst.last_pipeline = FakePipeline()
             return FakeGst.last_pipeline
 
@@ -559,3 +561,27 @@ def test_frames_are_handed_over_at_the_clip_size_not_the_screen_size(monkeypatch
     (desc,) = descs
     assert "3840" not in desc and "width=" not in desc and "add-borders" not in desc
     assert "pixel-aspect-ratio=1/1" in desc
+
+
+# -- a muted video still decodes its sound (#15) ------------------------------
+
+def test_a_muted_video_sends_its_sound_nowhere_instead_of_switching_it_off(monkeypatch):
+    """Clearing the audio flag froze playbin3 on a Fuji clip after 1.4 %."""
+    monkeypatch.setattr(video_module, "_gst_ready", True)
+    monkeypatch.setattr(video_module, "Gst", FakeGst)
+    p = video_module.VideoPlayer((16, 9), mute=True)
+    try:
+        assert p.play("/x/DSCF6310.MOV")
+        props = FakeGst.last_pipeline.props
+        assert props["flags"] == 0x1 | 0x2              # the sound track stays selected
+        assert props["audio-sink"].factory == "fakesink"
+    finally:
+        p.stop()
+
+
+def test_a_video_with_sound_uses_the_default_audio_output(player):
+    player.mute = False
+    assert player.play("/x/clip.mp4")
+    props = FakeGst.last_pipeline.props
+    assert props["flags"] == 0x1 | 0x2
+    assert "audio-sink" not in props

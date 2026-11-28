@@ -334,25 +334,29 @@ class VideoPlayer:
                 raise RuntimeError("neither playbin3 nor playbin is installed")
             pipeline.set_property("uri", _uri(path))
             pipeline.set_property("video-sink", sink_bin)
-            # GST_PLAY_FLAG_VIDEO = 0x1, GST_PLAY_FLAG_AUDIO = 0x2.  Muting
-            # playbin only turns the volume down: the audio branch is still
-            # built, and on a Pi with no audio device configured autoaudiosink
-            # fails to start and takes the whole pipeline into ERROR -- a muted
-            # video that does not play at all.  With the flag cleared no audio
-            # sink is created in the first place, and nothing can fail in it.
-            flags = 0x00000001 if self.mute else 0x00000001 | 0x00000002
-            pipeline.set_property("flags", flags)
+            # GST_PLAY_FLAG_VIDEO = 0x1, GST_PLAY_FLAG_AUDIO = 0x2.  The sound
+            # is always decoded, even when muted.  Clearing the audio flag
+            # instead leaves the sound track unselected, and on some files
+            # playbin3 then stops after a second or two and never moves
+            # again: a Fuji X-T1 clip (1080p60 H.264, PCM sound) froze at
+            # 1.4 % with either decoder, outside picframe3 as well, and played
+            # through as soon as its sound went somewhere (issue #15).  Muted,
+            # the sound goes into a fakesink -- which is also the reason the
+            # flag was cleared before: on a Pi with no audio device the
+            # default autoaudiosink fails to start and takes the whole pipeline
+            # into ERROR, and a fakesink has nothing that can fail.
+            pipeline.set_property("flags", 0x00000001 | 0x00000002)
+            if self.mute:
+                silent = Gst.ElementFactory.make("fakesink", None)
+                if silent is None:
+                    raise RuntimeError("fakesink is missing from GStreamer")
+                pipeline.set_property("audio-sink", silent)
         except Exception as exc:
             self._error = str(exc)
             _log.error("cannot build video pipeline: %s", exc)
             return False
         self._pipeline = pipeline
         self._sink = appsink
-        if self.mute:
-            try:
-                pipeline.set_property("mute", True)
-            except TypeError:  # pragma: no cover - very old playbin
-                pass
         self._path = path
         self._eos = False
         self._error = None
