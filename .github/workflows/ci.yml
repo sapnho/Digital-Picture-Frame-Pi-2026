@@ -96,7 +96,12 @@ jobs:
           # exits 0 -- which is precisely how StartLimitIntervalSec sat in
           # [Service], silently ignored, through several releases. Any output
           # at all therefore fails this job.
-          output=$(systemd-analyze verify units/picframe3@.service 2>&1) || true
+          #
+          # Only lines about our own units count. systemd-analyze also loads the
+          # runner's units, and on Ubuntu 26.04 (systemd 259) three of those
+          # (xfs_scrub, walinuxagent) warn about the removed CPUAccounting=,
+          # which failed this job with nothing wrong in ours.
+          output=$(systemd-analyze verify units/picframe3@.service 2>&1 | grep -F picframe3) || true
           if [ -n "$output" ]; then
             echo "$output"
             echo "::error file=packaging/picframe3.service::systemd-analyze is not happy with this unit"
@@ -115,7 +120,7 @@ jobs:
           sudo install -D -m 0755 packaging/syncthing-helper.sh \
             /usr/local/lib/picframe3/syncthing-helper
           for unit in units/picframe3-syncthing-*@.service; do
-            output=$(systemd-analyze verify "$unit" 2>&1) || true
+            output=$(systemd-analyze verify "$unit" 2>&1 | grep -F picframe3) || true
             if [ -n "$output" ]; then
               echo "$output"
               echo "::error file=packaging/$(basename "$unit")::systemd-analyze is not happy with this unit"
