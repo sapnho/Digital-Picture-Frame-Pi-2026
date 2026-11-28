@@ -188,6 +188,7 @@ function render(next) {
   // No systemd, no power-off: a button that could only ever report a failure
   // is worse than no button.
   $("#shutdown").hidden = state.can_shutdown === false;
+  $("#frame-version").textContent = state.version ? `picframe3 ${state.version}` : "";
 
   const filters = state.filters || {};
   if (filterHasLanded(filters)) {

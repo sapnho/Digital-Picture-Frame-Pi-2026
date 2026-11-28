@@ -289,6 +289,32 @@ def test_the_slide_ends_the_moment_the_player_does():
     assert frame._next_change_at <= time.monotonic()
 
 
+def test_a_stuck_video_moves_on_instead_of_starting_again(monkeypatch):
+    """After 3.16.0 a stuck film was restarted from the top every 20 s (#15)."""
+    from picframe3 import slideshow as ss
+
+    clock = [1000.0]
+    monkeypatch.setattr(ss.time, "monotonic", lambda: clock[0])
+    frame = _frame(interval=600.0)
+    frame.renderer = FakeRenderer(_video_slide())
+    player = FakePlayer(playing=True)
+    player.position = 3.0
+    player.paused = False
+    player.stop = lambda: setattr(player, "playing", False)
+    frame.video = player
+    frame._video_started = True
+    started = []
+    frame._start_video = lambda path: started.append(path)
+
+    frame._tick_video()                                  # first look at 3.0 s
+    clock[0] += ss.VIDEO_STALL_SECONDS + 1
+    frame._tick_video()                                  # stuck: player stopped
+    assert player.playing is False
+    frame._tick_video()                                  # the next tick
+    assert started == []                                 # not started again
+    assert frame._next_change_at <= clock[0]             # the slide is over
+
+
 def test_a_video_slide_counts_as_moving_until_it_starts():
     frame = _frame()
     frame.renderer = FakeRenderer(_video_slide())

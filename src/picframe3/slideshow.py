@@ -406,7 +406,14 @@ class SlideshowController:
             # and the slide used to stay on the wall for good -- the progress
             # bar creeping forward and jumping back for hours (issue #15).
             _log.warning("video has not moved for %.0f s; moving on", VIDEO_STALL_SECONDS)
-            self.stop_video()
+            # Only the player is stopped.  stop_video() would also clear
+            # video_started, and the next tick -- the slide still on screen --
+            # would take that as "not started yet" and play the same film again
+            # from the top: a few seconds, 20 s frozen, again, for ever (#15,
+            # after 3.16.0).  With the player stopped, the next tick sees a
+            # video that is no longer playing and ends the slide.
+            self._video_progress = None
+            video.stop()
             self.end_slide()
             return
         if video.playing:

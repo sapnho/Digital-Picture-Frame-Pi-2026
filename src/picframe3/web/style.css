@@ -444,6 +444,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .rare-danger { color: var(--danger); font-weight: 600; }
 .rare-danger:hover { color: var(--danger); text-decoration: underline; }
 .rare-danger:disabled { color: var(--muted); text-decoration: none; }
+.frame-version { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
 
 /* ---- the save bar ----
    Always on screen, at the foot of the window, saying whether there is

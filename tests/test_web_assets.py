@@ -225,3 +225,11 @@ def test_only_a_picture_that_really_came_back_says_so():
     assert "Held out — a copy of this picture" not in JS
     assert 'class="line came-back"' in JS
     assert "Show this again" not in HTML
+
+
+# -- the page says which picframe3 it is -----------------------------------
+
+def test_the_settings_page_shows_the_version():
+    """The version used to be visible only after an SSH login (#15)."""
+    assert 'id="frame-version"' in HTML
+    assert '$("#frame-version").textContent = state.version' in JS
