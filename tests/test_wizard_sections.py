@@ -62,6 +62,54 @@ def _config_file(tmp_path, **viewer):
     return target
 
 
+@pytest.fixture(autouse=True)
+def _no_rules_written(monkeypatch):
+    """Setup now puts missing polkit rules back; never as root from a test."""
+    calls = []
+    monkeypatch.setattr(wizard, "install_network_rule", lambda user: calls.append("net"))
+    monkeypatch.setattr(wizard, "install_power_rule", lambda user: calls.append("power"))
+    return calls
+
+
+def test_setup_on_an_installed_frame_puts_missing_rules_back(tmp_path, monkeypatch,
+                                                             _no_rules_written):
+    """`doctor` says "run 'picframe3 setup'" for a missing rule (issue #7)."""
+    target = _config_file(tmp_path)
+    monkeypatch.setattr(wizard, "_tty", lambda: True)
+    monkeypatch.setattr(wizard, "samba_configured", lambda: False)
+    monkeypatch.setattr(wizard.os.path, "exists",
+                        lambda path, _real=wizard.os.path.exists:
+                        False if "polkit-1" in str(path) else _real(path))
+    _answers(monkeypatch, "")
+
+    assert wizard.run(str(target)) == 0
+    assert _no_rules_written == ["net", "power"]
+
+
+def test_setup_leaves_rules_alone_that_are_there(tmp_path, monkeypatch, _no_rules_written):
+    target = _config_file(tmp_path)
+    monkeypatch.setattr(wizard, "_tty", lambda: True)
+    monkeypatch.setattr(wizard, "samba_configured", lambda: False)
+    monkeypatch.setattr(wizard.os.path, "exists",
+                        lambda path, _real=wizard.os.path.exists:
+                        True if "polkit-1" in str(path) else _real(path))
+    _answers(monkeypatch, "")
+
+    assert wizard.run(str(target)) == 0
+    assert _no_rules_written == []
+
+
+def test_the_installer_path_writes_both_rules(tmp_path, monkeypatch, _no_rules_written):
+    """install.sh runs `setup --yes`; that path never wrote them (issue #7)."""
+    for name in ("fix_groups", "tidy_boot", "install_udev_rules",
+                 "install_sync_support", "install_date_languages"):
+        monkeypatch.setattr(wizard, name, lambda *a, **k: True)
+    monkeypatch.setattr(wizard.shutil, "which", lambda name: None)   # no systemd here
+
+    assert wizard.run(str(tmp_path / "config.yaml"), assume_yes=True) == 0
+    assert _no_rules_written == ["net", "power"]
+
+
 def test_changing_only_the_date_language(tmp_path, monkeypatch):
     target = _config_file(tmp_path)
     monkeypatch.setattr(wizard, "_tty", lambda: True)

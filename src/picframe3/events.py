@@ -150,6 +150,10 @@ class State:
     removed: dict[str, Any] = field(default_factory=dict)
     current: dict[str, Any] = field(default_factory=dict)
     next_change_in: float = 0.0
+    #: How long the slide on screen is expected to stay up: the interval for
+    #: a photograph, the film's own length for a video.  What a progress bar
+    #: measures ``next_change_in`` against.
+    slide_length: float = 0.0
     video: dict[str, Any] = field(default_factory=dict)
     display: dict[str, Any] = field(default_factory=dict)
     #: What the Pi itself is doing -- temperature, load, memory, free space and

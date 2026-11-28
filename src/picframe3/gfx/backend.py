@@ -73,18 +73,7 @@ class Backend(abc.ABC):
         This is how a frame with no desktop can still be photographed — which
         turns "it looks wrong" into a file you can send someone.
         """
-        import ctypes
-
-        import numpy as np
-
-        from . import gl
-
-        w, h = self.width, self.height
-        gl.glPixelStorei(gl.PACK_ALIGNMENT, 1)
-        buf = (ctypes.c_ubyte * (w * h * 4))()
-        gl.glReadPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, ctypes.byref(buf))
-        arr = np.frombuffer(buf, dtype=np.uint8).reshape(h, w, 4)
-        return arr[::-1].copy()          # GL's origin is the bottom left
+        return read_framebuffer(self.width, self.height)
 
     def capture_png(self, path) -> str:
         from PIL import Image
@@ -144,3 +133,18 @@ def create_backend(
             _log.info("backend %s unavailable: %s", name, exc)
 
     raise RuntimeError("no usable display backend (" + "; ".join(errors) + ")")
+
+
+def read_framebuffer(w: int, h: int):
+    """The bound framebuffer's pixels as an HxWx4 uint8 array, top row first."""
+    import ctypes
+
+    import numpy as np
+
+    from . import gl
+
+    gl.glPixelStorei(gl.PACK_ALIGNMENT, 1)
+    buf = (ctypes.c_ubyte * (w * h * 4))()
+    gl.glReadPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, ctypes.byref(buf))
+    arr = np.frombuffer(buf, dtype=np.uint8).reshape(h, w, 4)
+    return arr[::-1].copy()          # GL's origin is the bottom left

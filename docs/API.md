@@ -76,6 +76,31 @@ authentication as everything else — point any OpenAPI client at it.
 | GET | `/api/health` | liveness, no auth |
 | POST | `/api/{action}` | shorthand, e.g. `POST /api/next` — **registered last**, see below |
 
+**Calling the API from a page of your own.** A script on the frame itself, curl
+or Home Assistant needs nothing extra. A web page served from anywhere else —
+another port on the same Pi counts — is a different *origin*, so the browser
+first asks the frame whether that origin may send a `PATCH` or a JSON `POST`,
+and without permission the request fails before it is sent (it shows up as
+"method not allowed"). Name your page's origin in `http.cors_origins`:
+
+```
+picframe3 config --set 'http.cors_origins=["http://frame.local"]'
+```
+
+then restart the frame. To switch the slideshow to one folder, for example:
+
+```js
+fetch("http://frame.local:9000/api/config?persist=true", {
+  method: "PATCH",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ "library.subfolder": "PlayLists/Dogs" }),
+});
+```
+
+`picframe3 config --set` on the Pi changes the file and then asks the running
+frame to read it again, so that works too — it prints whether the frame picked
+the change up.
+
 Set `http.auth_user` and `http.auth_password` for HTTP basic auth on everything
 except `/api/health`.
 

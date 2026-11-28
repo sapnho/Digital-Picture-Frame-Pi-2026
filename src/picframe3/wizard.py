@@ -995,7 +995,9 @@ def install_network_rule(user: str) -> bool:
     a note rather than an error.
     """
     if shutil.which("pkaction") is None and not os.path.isdir("/etc/polkit-1"):
-        return False                       # not a polkit system; nothing to do
+        say(f"{YELLOW}   ! polkit is not installed, so the frame cannot mend its own Wi-Fi. "
+            f"Install it with:  sudo apt install polkitd{RESET}")
+        return False
     ok = write_as_root(_network_rule(user), POLKIT_RULE)
     if ok:
         say(f"   {GREEN}✓{RESET} may reconnect its own Wi-Fi when it drops")
@@ -1015,7 +1017,9 @@ def install_power_rule(user: str) -> bool:
     because the frame is perfectly usable without the button working.
     """
     if shutil.which("pkaction") is None and not os.path.isdir("/etc/polkit-1"):
-        return False                       # not a polkit system; nothing to do
+        say(f"{YELLOW}   ! polkit is not installed, so the frame cannot power the Pi off. "
+            f"Install it with:  sudo apt install polkitd{RESET}")
+        return False
     ok = write_as_root(_rule_for(user, "55-picframe3-power.rules"),
                        POWER_POLKIT_RULE)
     if ok:
@@ -1024,6 +1028,18 @@ def install_power_rule(user: str) -> bool:
         say(f"{YELLOW}   ! Could not write {POWER_POLKIT_RULE}; the Shutdown "
             f"button will report that it could not power the Pi off.{RESET}")
     return ok
+
+
+def restore_missing_rules(user: str) -> None:
+    """Write whichever of the two permission rules is not on disk yet.
+
+    Quiet when both are there, so running `picframe3 setup` to change the
+    interval does not ask for a sudo password for nothing.
+    """
+    if not os.path.exists(POLKIT_RULE):
+        install_network_rule(user)
+    if not os.path.exists(POWER_POLKIT_RULE):
+        install_power_rule(user)
 
 
 def _network_rule(user: str) -> str:
@@ -1358,6 +1374,11 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         # too -- otherwise a fix to the unit or to a rule only ever reaches
         # people who run the wizard interactively.
         install_udev_rules()
+        # The two polkit rules were missing here, so a frame installed with
+        # the one-line installer never had them and `doctor` reported
+        # "polkit rule missing" with no way to fix it (issue #7).
+        install_network_rule(user)
+        install_power_rule(user)
         install_sync_support(user)
         install_date_languages(config)
         if shutil.which("systemctl") and Path("/run/systemd/system").exists():
@@ -1369,6 +1390,10 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
 
     if os.path.exists(target):
         config = Config.load(target)
+        # `doctor` sends people here when a permission rule is missing, and
+        # none of the sections below writes one -- so put back whatever is
+        # missing first, whichever section they go on to pick.
+        restore_missing_rules(user)
         if wanted is None:
             wanted = choose_sections(config)
         if not wanted:

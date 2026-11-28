@@ -556,3 +556,122 @@ def test_a_reload_obeys_an_order_edited_in_the_file(tmp_path):
     edited.save(path)
     frame._reload_config()
     assert frame.playlist.order == "name"
+
+
+# -- pause and resume -------------------------------------------------------
+
+def test_resume_carries_on_where_the_pause_stopped():
+    """A pause holds the countdown; it used to start a full interval again."""
+    frame = _frame()
+    frame.config.slideshow.interval = 20.0
+    frame._next_change_at = time.monotonic() + 8.0       # 12 of 20 seconds gone
+
+    asyncio.run(frame.handle(_command("toggle_pause")))
+    frame._next_change_at = time.monotonic() - 100.0      # the clock runs on while paused
+    asyncio.run(frame.handle(_command("toggle_pause")))
+
+    assert frame.paused is False
+    assert frame._next_change_at - time.monotonic() == pytest.approx(8.0, abs=0.5)
+
+
+def test_a_picture_paused_just_before_its_change_still_gets_a_moment():
+    frame = _frame()
+    frame._next_change_at = time.monotonic() + 0.5
+
+    asyncio.run(frame.handle(_command("pause")))
+    asyncio.run(frame.handle(_command("resume")))
+
+    assert frame._next_change_at - time.monotonic() == pytest.approx(3.0, abs=0.5)
+
+
+def test_a_frame_that_started_paused_gets_a_full_interval_on_resume():
+    frame = _frame()
+    frame.config.slideshow.interval = 20.0
+    frame.paused = True                                   # slideshow.paused at start
+
+    asyncio.run(frame.handle(_command("resume")))
+
+    assert frame._next_change_at - time.monotonic() == pytest.approx(20.0, abs=0.5)
+
+
+def test_pausing_twice_keeps_the_first_countdown():
+    """A second "pause" from Home Assistant must not overwrite the saved time."""
+    frame = _frame()
+    frame.config.slideshow.interval = 20.0
+    frame._next_change_at = time.monotonic() + 8.0
+
+    asyncio.run(frame.handle(_command("pause")))
+    frame._next_change_at = time.monotonic() + 0.1
+    asyncio.run(frame.handle(_command("pause")))
+    asyncio.run(frame.handle(_command("resume")))
+
+    assert frame._next_change_at - time.monotonic() == pytest.approx(8.0, abs=0.5)
+
+
+def test_another_picture_while_paused_starts_afresh_on_resume(monkeypatch):
+    frame = _frame()
+    for name in ("_build_info_overlay", "_request_location", "_publish"):
+        monkeypatch.setattr(frame, name, lambda *a, **k: None)   # no screen here
+    frame.config.slideshow.interval = 20.0
+    frame._next_change_at = time.monotonic() + 4.0
+
+    asyncio.run(frame.handle(_command("pause")))
+    frame.on_slide_shown([])                              # "next" pressed while paused
+    asyncio.run(frame.handle(_command("resume")))
+
+    assert frame._next_change_at - time.monotonic() == pytest.approx(20.0, abs=0.5)
+
+
+# -- a stuck film -----------------------------------------------------------
+
+class _StuckFilm:
+    playing = True
+    position = 42.0
+
+
+def test_a_film_that_stops_moving_is_recognised_as_stuck(monkeypatch):
+    """It used to hold the slide for good (issue #15)."""
+    from picframe3 import slideshow as ss
+
+    frame = _frame()
+    clock = [1000.0]
+    monkeypatch.setattr(ss.time, "monotonic", lambda: clock[0])
+    film = _StuckFilm()
+
+    assert frame.slideshow._video_stalled(film) is False      # first look
+    clock[0] += ss.VIDEO_STALL_SECONDS - 1
+    assert frame.slideshow._video_stalled(film) is False
+    clock[0] += 2
+    assert frame.slideshow._video_stalled(film) is True
+
+
+def test_a_film_that_moves_slowly_is_not_stuck(monkeypatch):
+    from picframe3 import slideshow as ss
+
+    frame = _frame()
+    clock = [1000.0]
+    monkeypatch.setattr(ss.time, "monotonic", lambda: clock[0])
+    film = _StuckFilm()
+    for _ in range(10):
+        assert frame.slideshow._video_stalled(film) is False
+        clock[0] += ss.VIDEO_STALL_SECONDS / 2
+        film.position += 0.3                                 # slow motion, still moving
+
+
+def test_a_paused_film_is_not_stuck(monkeypatch):
+    from picframe3 import slideshow as ss
+
+    frame = _frame()
+    clock = [1000.0]
+    monkeypatch.setattr(ss.time, "monotonic", lambda: clock[0])
+    film = _StuckFilm()
+    frame.slideshow._video_stalled(film)
+    frame.paused = True
+    clock[0] += ss.VIDEO_STALL_SECONDS * 5
+    assert frame.slideshow._video_stalled(film) is False
+
+
+def test_the_state_says_how_long_the_slide_is():
+    frame = _frame()
+    frame.config.slideshow.interval = 180.0
+    assert frame.state().slide_length == 180.0

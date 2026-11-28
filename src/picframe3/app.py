@@ -34,6 +34,9 @@ from .slideshow import SlideshowController
 
 _log = logging.getLogger(__name__)
 
+#: The least a picture stays up after the slideshow is resumed.
+RESUME_MIN_SECONDS = 3.0
+
 
 def _encode_png(pixels) -> bytes:
     import io
@@ -105,6 +108,11 @@ class PicFrame:
         #: Restart=always, "quit" used to mean "black for five seconds".
         self.quit_requested = False
         self.paused = bool(config.slideshow.paused)
+        #: What was left of the picture's time when the slideshow was paused,
+        #: so resuming carries on where it stopped.  None means there is no
+        #: countdown to carry on (started paused, or another picture went up
+        #: while paused) and the picture gets a full interval.
+        self._paused_remaining: float | None = None
         self.show_info = True
         self.display_on = True
         self._clock_minute: str | None = None
@@ -245,7 +253,7 @@ class PicFrame:
             filters=filters,
             recent_days=cfg.slideshow.recent_days,
             reshuffle_after=cfg.slideshow.reshuffle_after,
-            portrait_pairs=cfg.slideshow.portrait_pairs,
+            portrait_pairs=self.pairs_fit(cfg.slideshow.portrait_pairs),
         )
         # The last order somebody picked is the order in force, so the running
         # configuration says so too.  Without this the settings page and the
@@ -253,7 +261,7 @@ class PicFrame:
         # remembered one -- which looks exactly like the choice being lost.
         cfg.slideshow.order = self.playlist.order
         self.loader = SlideLoader(
-            (self.backend.width, self.backend.height), self._prepare_options()
+            self.screen_size, self._prepare_options()
         )
         _log.info("picframe3 %s ready on %s", __version__, self.backend.describe())
 
@@ -262,6 +270,7 @@ class PicFrame:
         return PrepareOptions(
             fit=v.fit,
             fit_choices=tuple(v.fit_choices or ("mat",)),
+            fit_close=v.fit_close,
             background=tuple(int(c * 255) for c in self.config.display.background[:3]),
             blur_amount=v.blur_amount,
             blur_zoom=v.blur_zoom,
@@ -281,7 +290,7 @@ class PicFrame:
                 bevel_width=v.mat_bevel_width,
                 tolerance=v.mat_tolerance,
             ),
-            portrait_pairs=self.config.slideshow.portrait_pairs,
+            portrait_pairs=self.pairs_fit(self.config.slideshow.portrait_pairs),
             kenburns_headroom=(
                 self.config.slideshow.kenburns_zoom
                 if self.config.slideshow.kenburns else 1.0
@@ -413,7 +422,8 @@ class PicFrame:
 
         def grab() -> None:
             try:
-                request.set_result(self.backend.capture())
+                capture = getattr(self.renderer, "capture", None) or self.backend.capture
+                request.set_result(capture())
             except Exception as exc:  # pragma: no cover - driver dependent
                 if not request.done():
                     request.set_exception(exc)
@@ -522,8 +532,30 @@ class PicFrame:
                     else "Looking in " + ", ".join(self.config.library.picture_folders))
         return message, subtitle
 
+    @property
+    def screen_size(self) -> tuple[int, int]:
+        """The picture's size as the viewer sees it.
+
+        Portrait on a monitor hung upright (``display.rotate`` 90 or 270),
+        although the panel reports itself as landscape: photographs, captions
+        and the clock are all laid out for what is on the wall.
+        """
+        size = getattr(self.renderer, "size", None)
+        if isinstance(size, tuple):
+            return size
+        return self.backend.width, self.backend.height
+
+    def pairs_fit(self, wanted: bool) -> bool:
+        """Two upright photos side by side only make sense on a wide screen."""
+        width, height = self.screen_size
+        return bool(wanted) and width > height
+
     def on_slide_shown(self, group: list[Record]) -> None:
         """Everything outside the slideshow that a new picture has to touch."""
+        if self.paused:
+            # Stepped to another picture while paused: the countdown that was
+            # saved belonged to the one before, so this one starts afresh.
+            self._paused_remaining = None
         self._build_info_overlay(group)
         self._info_until = self._slide_started + self.config.viewer.text_seconds
         self._request_location(group)
@@ -736,7 +768,7 @@ class PicFrame:
         lines = columns if len(columns) > 1 else columns[0]
         placement = overlay_builders.info_bar(
             lines,
-            (self.backend.width, self.backend.height),
+            self.screen_size,
             self._text_style(self.config.viewer.text_size,
                              self.config.viewer.text_justify,
                              self.config.viewer.text_opacity),
@@ -826,7 +858,7 @@ class PicFrame:
             if stamp != self._clock_minute:
                 self._clock_minute = stamp
                 placement = overlay_builders.clock(
-                    (self.backend.width, self.backend.height),
+                    self.screen_size,
                     self._text_style(self.config.viewer.clock_size,
                                      self.config.viewer.clock_position[1],
                                      self.config.viewer.clock_opacity),
@@ -881,7 +913,7 @@ class PicFrame:
 
             with Image.open(path) as img:
                 image = img.convert("RGBA").resize(
-                    (self.backend.width, self.backend.height), Image.LANCZOS
+                    self.screen_size, Image.LANCZOS
                 )
             renderer.set_overlay("user", image, x=0, y=0, alpha=1.0, z=5)
             self._dirty = True
@@ -911,6 +943,7 @@ class PicFrame:
         elif action is Action.PREVIOUS:
             await self._advance(backwards=True)
         elif action in (Action.PAUSE, Action.RESUME, Action.TOGGLE_PAUSE):
+            was_paused = self.paused
             self.paused = (
                 True if action is Action.PAUSE
                 else False if action is Action.RESUME
@@ -918,8 +951,20 @@ class PicFrame:
             )
             if self.video is not None:
                 self.video.pause(self.paused)
-            if not self.paused:
-                self._next_change_at = time.monotonic() + self.config.slideshow.interval
+            now = time.monotonic()
+            if self.paused and not was_paused:
+                self._paused_remaining = max(0.0, self._next_change_at - now)
+            elif was_paused and not self.paused:
+                # Resuming carries on where the pause stopped, the way a paused
+                # song or film does.  It used to start a full interval again,
+                # so a pause added time instead of holding it (reader report,
+                # Nov 2026).  A few seconds at least, so a picture paused just
+                # before its change does not vanish the moment P is pressed.
+                remaining = self._paused_remaining
+                self._paused_remaining = None
+                if remaining is None:
+                    remaining = float(self.config.slideshow.interval)
+                self._next_change_at = now + max(RESUME_MIN_SECONDS, remaining)
             if self.current:
                 self._build_info_overlay(self.current)
             self._dirty = True
@@ -1698,12 +1743,15 @@ class PicFrame:
             removed=self._removed_summary(),
             current=self._current_payload(record),
             next_change_in=self._next_change_in(now),
+            slide_length=round(self._slide_duration(self.current)
+                               if self.current else self.config.slideshow.interval, 1),
             video=self._video_payload(),
             display={
                 "backend": self.backend.info.backend if self.backend else "",
                 "name": self.backend.info.name if self.backend else "",
                 "width": self.backend.width if self.backend else 0,
                 "height": self.backend.height if self.backend else 0,
+                "rotate": int(getattr(self.renderer, "rotate", 0) or 0),
                 "refresh_hz": round(self.backend.info.refresh_hz, 2) if self.backend else 0,
             },
             health=self.health.snapshot(),

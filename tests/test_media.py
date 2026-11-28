@@ -457,3 +457,39 @@ def test_the_same_photograph_always_gets_the_same_treatment():
 def test_an_empty_or_nonsense_list_falls_back_to_a_mat():
     assert prepare.pick_auto_fit((), "x") == "mat"
     assert prepare.pick_auto_fit(("nonsense",), "x") == "mat"
+
+
+# -- fit: auto, for a picture close to the panel's shape (issue #8) ----------
+
+def _which_fit(monkeypatch, size, **opts):
+    seen = []
+    for name, fit in (("_fit_cover", "cover"), ("_fit_blur", "blur"),
+                      ("_fit_contain", "contain")):
+        real = getattr(prepare, name)
+        monkeypatch.setattr(prepare, name,
+                            lambda *a, _f=fit, _r=real, **k: seen.append(_f) or _r(*a, **k))
+    monkeypatch.setattr(prepare.mat_module, "apply",
+                        lambda *a, **k: seen.append("mat") or Image.new("RGB", (160, 90)))
+    options = prepare.PrepareOptions(fit="auto", **opts)
+    options.mat_style.tolerance = 0.2
+    prepare.prepare([PhotoMeta(path="x.jpg")], (160, 90), options,
+                    images=[Image.new("RGB", size)])
+    return seen[-1]
+
+
+def test_a_nearly_matching_landscape_is_cropped_by_default(monkeypatch):
+    assert _which_fit(monkeypatch, (150, 100)) == "cover"           # 3:2 on 16:9
+
+
+def test_a_nearly_matching_landscape_can_go_on_a_blur_instead(monkeypatch):
+    assert _which_fit(monkeypatch, (150, 100), fit_close="blur") == "blur"
+
+
+def test_a_portrait_is_still_matted_when_close_ones_are_blurred(monkeypatch):
+    assert _which_fit(monkeypatch, (100, 150), fit_close="blur") == "mat"
+
+
+def test_the_mat_tolerance_is_the_share_of_the_screen_left_empty():
+    """The worked example from issue #1: 3:2 on 16:9 leaves 15.6 % empty."""
+    assert mat.should_mat((1500, 1000), (1920, 1080), 0.15) is True
+    assert mat.should_mat((1500, 1000), (1920, 1080), 0.16) is False

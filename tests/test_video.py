@@ -512,3 +512,24 @@ def test_a_clip_filmed_upright_comes_out_upright(tmp_path):
     left, top, right, bottom = image.convert("L").point(
         lambda v: 255 if v > 20 else 0).getbbox()
     assert right - left < bottom - top, "the clip still lies on its side"
+
+
+def test_frames_are_handed_over_at_the_clip_size_not_the_screen_size(monkeypatch):
+    """Scaling to the screen on the CPU made 4K video stutter (issue #9)."""
+    descs = []
+
+    def parse_bin(desc, ghost):
+        descs.append(desc)
+        return FakeBin(FakeAppsink())
+
+    monkeypatch.setattr(video_module, "_gst_ready", True)
+    monkeypatch.setattr(video_module, "Gst", FakeGst)
+    monkeypatch.setattr(FakeGst, "parse_bin_from_description", staticmethod(parse_bin))
+    p = video_module.VideoPlayer((3840, 2160))
+    try:
+        assert p.play("/x/clip.mp4")
+    finally:
+        p.stop()
+    (desc,) = descs
+    assert "3840" not in desc and "width=" not in desc and "add-borders" not in desc
+    assert "pixel-aspect-ratio=1/1" in desc

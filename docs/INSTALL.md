@@ -290,16 +290,24 @@ power:
 
 ### Portrait orientation
 
-Rotate at the kernel level, so the Pi reports a portrait mode and every layer
-works in real pixels. Append to the single line in
-`/boot/firmware/cmdline.txt`:
+Hang the monitor upright and tell the frame which way it is turned — in the
+web interface under **Settings → Display → Rotate**, or in the config:
 
-```
-video=HDMI-A-1:1080x1920M@60,rotate=90
+```yaml
+display:
+  rotate: 90      # monitor turned clockwise (its top edge now on the right)
+                  # 270 for anticlockwise, 180 for upside down
 ```
 
-Reboot; `picframe3 doctor` should then show a 1080×1920 mode. (For an
-upside-down mount, `display.rotate: 180` in the config is enough.)
+Restart the frame. Photos, captions and the clock are then laid out upright
+for the tall screen; if everything comes out upside down, use the other
+quarter turn. No kernel setting is needed — the Pi's display hardware cannot
+turn a picture by 90 degrees and most monitors offer no portrait mode, so the
+frame does the turn itself. If you added a `video=…,rotate=90` line to
+`/boot/firmware/cmdline.txt` for an earlier version, take it out again.
+
+On a tall screen two portrait photos are not paired side by side, whatever
+`slideshow.portrait_pairs` says.
 
 ### Home Assistant
 

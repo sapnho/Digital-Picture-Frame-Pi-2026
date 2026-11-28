@@ -346,3 +346,19 @@ async def test_each_home_assistant_box_sends_only_itself(frame, topic, payload,
     await bridge._dispatch(f"{bridge.prefix}/{topic}/set", payload)
     command = frame.bus.drain()[-1]
     assert command.payload == expected
+
+
+def test_the_grid_filters_by_folder_on_the_frame_not_in_one_page(client):
+    """Issue #5: filtering one page of 120 in the browser emptied folders."""
+    everything = client.get("/api/library/photos?limit=500").json()
+    folder = everything[-1]["folder"]               # the oldest picture's folder
+    rows = client.get("/api/library/photos",
+                      params={"folder": folder, "limit": 1}).json()
+    assert len(rows) == 1 and rows[0]["folder"] == folder
+
+
+def test_the_grid_pages(client):
+    first = client.get("/api/library/photos?limit=2&offset=0").json()
+    second = client.get("/api/library/photos?limit=2&offset=2").json()
+    assert first and second
+    assert not {r["id"] for r in first} & {r["id"] for r in second}

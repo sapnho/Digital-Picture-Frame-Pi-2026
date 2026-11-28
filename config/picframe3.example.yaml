@@ -33,9 +33,11 @@ display:
   # hdmi_enable_4kp60 in config.txt. picframe3 doctor lists what this screen
   # offers. (restart)
   mode: ''
-  # 0 or 180. For a quarter turn rotate in the kernel
-  # (video=HDMI-A-1:1080x1920M@60,rotate=90) so the Pi reports a portrait
-  # mode.
+  # How the monitor hangs. 90 for a monitor turned clockwise (its top edge
+  # now on the right), 270 turned anticlockwise, 180 upside down. Picture,
+  # captions and clock are laid out upright for the turned screen; no kernel
+  # setting is needed. Takes effect on restart. If the picture comes out
+  # upside down, use the other quarter turn. (restart)
   rotate: 0
   # Page-flip on the vertical blank. Turning it off tears; it exists for
   # debugging. (restart) (advanced)
@@ -97,6 +99,11 @@ viewer:
   # given photograph always looks the same. A picture that already matches
   # the panel is shown edge to edge regardless, because that crops nothing.
   fit_choices: [mat]
+  # What fit: auto does with a picture close to the screen's shape (within
+  # mat_tolerance): cover fills the screen and crops the small difference,
+  # blur shows all of it on a blurred copy of itself, contain on the
+  # background colour.
+  fit_close: cover
   blur_amount: 20.0       # Radius of the blurred backdrop behind a letterboxed picture.
   # How far the blurred backdrop is enlarged, so its edges are off screen.
   # (advanced)
@@ -118,8 +125,12 @@ viewer:
   # sits the print high with a deep lower margin; if pictures look badly
   # centred, this style is usually why.
   mat_style: single
-  # How different the picture and screen shapes must be before auto mats. -1
-  # always mats.
+  # How different the picture and screen shapes must be before auto mats:
+  # the share of the screen an uncropped picture would leave empty, 1 -
+  # smaller ratio / larger ratio of the two width-to-height ratios. A 3:2
+  # photo on a 16:9 screen leaves 1 - 1.5/1.778 = 0.156, a portrait 2:3
+  # photo 0.625; so 0.2 mats portraits and not 3:2 landscapes. -1 always
+  # mats.
   mat_tolerance: 0.01
   mat_outer_color: null   # Red, green, blue, 0–255. Empty derives the colour from the photograph.
   mat_inner_color: null   # Red, green, blue, 0–255. Empty is a darker shade of the outer mat.

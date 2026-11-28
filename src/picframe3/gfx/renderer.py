@@ -24,6 +24,37 @@ from .texture import Texture
 
 _log = logging.getLogger(__name__)
 
+#: Puts the portrait canvas on the landscape panel, turned a quarter.  The
+#: canvas already holds finished, sRGB-encoded pixels, so this is a plain copy
+#: with the coordinates swapped: no colour maths, nothing to get wrong.
+TURN_VERT = """#version 300 es
+layout(location = 0) in vec2 a_pos;
+uniform int u_turn;        // 90: monitor turned clockwise, 270: anticlockwise
+out vec2 v_uv;
+void main() {
+    // a_pos is the panel position (0..1, origin bottom left); v_uv is where
+    // that panel pixel lies on the upright canvas.
+    v_uv = u_turn == 90 ? vec2(a_pos.y, 1.0 - a_pos.x)
+                        : vec2(1.0 - a_pos.y, a_pos.x);
+    gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+TURN_FRAG = """#version 300 es
+precision mediump float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_tex;
+void main() {
+    fragColor = texture(u_tex, v_uv);
+}
+"""
+
+#: Turns that need the canvas: the picture is drawn upright on a canvas of
+#: the monitor's real (portrait) shape, then turned onto the panel.
+QUARTER_TURNS = (90, 270)
+
+
 OVERLAY_VERT = """#version 300 es
 // Attribute 0 is what the renderer's single VAO feeds; binding it explicitly
 // keeps a driver from choosing another slot and drawing nothing at all.
@@ -177,6 +208,10 @@ class Renderer:
         self.transition_pool: tuple[str, ...] | None = None
         self.brightness = 1.0
         self._rotate = 0
+        #: The portrait canvas for a quarter turn: (framebuffer, texture), made
+        #: on first use and only when the frame is turned 90 or 270 degrees.
+        self._canvas: tuple[int, Texture] | None = None
+        self._turn_prog: Program | None = None
 
         self._programs: dict[str, Program] = {}
         #: Transitions whose shader does not compile on this GPU.  A failure is
@@ -229,15 +264,78 @@ class Renderer:
     @rotate.setter
     def rotate(self, degrees: int) -> None:
         degrees = int(degrees) % 360
-        if degrees not in (0, 180):
-            _log.warning(
-                "display.rotate=%s is not supported in the renderer; rotate the "
-                "output in the kernel instead (video=<connector>:<mode>,rotate=90 "
-                "in cmdline.txt) so every layer works in real pixels",
-                degrees,
-            )
+        if degrees not in (0, 90, 180, 270):
+            _log.warning("display.rotate=%s is not a quarter turn; using 0", degrees)
             degrees = 0
+        if degrees != self._rotate:
+            self._free_canvas()
         self._rotate = degrees
+
+    # -- size --------------------------------------------------------------
+    # The size of the picture as the viewer sees it.  On a monitor hung
+    # upright the panel still reports itself as landscape, and the Pi's
+    # display hardware cannot turn a picture by 90 degrees, so the frame turns
+    # it: everything is laid out on a canvas of this size and the canvas is
+    # turned onto the panel as the last step (issue #10).
+    @property
+    def width(self) -> int:
+        return self.backend.height if self._rotate in QUARTER_TURNS else self.backend.width
+
+    @property
+    def height(self) -> int:
+        return self.backend.width if self._rotate in QUARTER_TURNS else self.backend.height
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self.width, self.height
+
+    def _canvas_target(self) -> tuple[int, Texture]:
+        if self._canvas is None:
+            tex = Texture.empty(self.width, self.height, srgb=False)
+            fbo = gl.gen(gl.glGenFramebuffers)
+            gl.glBindFramebuffer(gl.FRAMEBUFFER, fbo)
+            gl.glFramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                                      gl.TEXTURE_2D, tex.id, 0)
+            status = gl.glCheckFramebufferStatus(gl.FRAMEBUFFER)
+            if status != gl.FRAMEBUFFER_COMPLETE:
+                gl.delete(gl.glDeleteFramebuffers, fbo)
+                tex.close()
+                raise RuntimeError(f"portrait canvas incomplete: {hex(status)}")
+            self._canvas = (fbo, tex)
+            _log.info("drawing on a %dx%d canvas, turned %d degrees onto the panel",
+                      self.width, self.height, self._rotate)
+        return self._canvas
+
+    def _free_canvas(self) -> None:
+        if self._canvas is not None:
+            fbo, tex = self._canvas
+            gl.delete(gl.glDeleteFramebuffers, fbo)
+            tex.close()
+            self._canvas = None
+
+    def _present_canvas(self, tex: Texture) -> None:
+        """Copy the finished canvas onto the panel, turned a quarter."""
+        if self._turn_prog is None:
+            self._turn_prog = Program(TURN_VERT, TURN_FRAG, "turn")
+        prog = self._turn_prog
+        prog.use()
+        gl.glDisable(gl.BLEND)
+        tex.bind(0)
+        prog.set1i("u_tex", 0)
+        prog.set1i("u_turn", self._rotate)
+        gl.glBindVertexArray(self._quad)
+        gl.glDrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+    def capture(self):
+        """The picture as the viewer sees it, upright, as an HxWx4 array.
+
+        Only meaningful inside ``draw``'s ``after_draw`` hook, which runs while
+        the finished picture is still the target being drawn into -- the
+        canvas when the frame is turned, so a screenshot comes out upright.
+        """
+        from .backend import read_framebuffer
+
+        return read_framebuffer(self.width, self.height)
 
     # -- geometry ----------------------------------------------------------
     def _make_quad(self) -> int:
@@ -337,8 +435,8 @@ class Renderer:
             return
         if self._rotate == 180:
             image = image.rotate(180)
-            x = self.backend.width - x - image.width
-            y = self.backend.height - y - image.height
+            x = self.width - x - image.width
+            y = self.height - y - image.height
         tex = Texture.from_image(image, srgb=False, mipmap=False, anisotropy=1.0)
         self.overlays[name] = Overlay(tex, x=x, y=y, alpha=alpha, z=z)
 
@@ -360,6 +458,10 @@ class Renderer:
         """
         b = self.backend
         b.begin_frame()
+        canvas = self._canvas_target() if self._rotate in QUARTER_TURNS else None
+        if canvas is not None:
+            gl.glBindFramebuffer(gl.FRAMEBUFFER, canvas[0])
+            gl.glViewport(0, 0, self.width, self.height)
         bg = [_srgb_to_linear(c) for c in self.background[:3]]
         gl.glClearColor(*bg, 1.0)
         gl.glClear(gl.COLOR_BUFFER_BIT)
@@ -377,12 +479,15 @@ class Renderer:
                 after_draw()
             except Exception:  # pragma: no cover - caller's problem, not ours
                 _log.exception("after_draw hook failed")
+        if canvas is not None:
+            b.begin_frame()                  # back to the panel, its own size
+            self._present_canvas(canvas[1])
         if self._gl_debug:
             self._check_gl("draw")
         b.end_frame()
 
     def _draw_slide(self, now: float) -> None:
-        aspect = self.backend.width / self.backend.height
+        aspect = self.width / self.height
         p = self.progress
         # The transition's own shader is used right up to and including the
         # frame at progress 1.0 -- that final frame is what completes a wipe or
@@ -415,7 +520,7 @@ class Renderer:
         prog.set1f("u_progress", 1.0 if self.previous is None else p)
         prog.set1f("u_brightness", self.brightness)
         prog.set1f("u_time", now)
-        prog.set2f("u_resolution", self.backend.width, self.backend.height)
+        prog.set2f("u_resolution", self.width, self.height)
         bg = [_srgb_to_linear(c) for c in self.background[:3]]
         prog.set4f("u_background", bg[0], bg[1], bg[2], 1.0)
 
@@ -442,7 +547,7 @@ class Renderer:
         prog = self._overlay_prog
         prog.use()
         gl.glBindVertexArray(self._quad)
-        W, H = self.backend.width, self.backend.height
+        W, H = self.width, self.height
         for ov in sorted(visible, key=lambda o: o.z):
             ov.texture.bind(0)
             prog.set1i("u_tex", 0)
@@ -474,6 +579,10 @@ class Renderer:
         self._programs.clear()
         self._failed_programs.clear()
         self._overlay_prog.close()
+        if self._turn_prog is not None:
+            self._turn_prog.close()
+            self._turn_prog = None
+        self._free_canvas()
         self._blank.close()
         gl.delete(gl.glDeleteVertexArrays, self._quad)
         gl.delete(gl.glDeleteBuffers, self._vbo)

@@ -405,3 +405,28 @@ def test_an_edited_config_file_beats_the_remembered_order():
     remembered = {"order": "date_desc", "configured": "shuffle"}
     assert starting_order("name", remembered) == "name"
     assert starting_order("shuffle", {"order": "bogus", "configured": "shuffle"}) == "shuffle"
+
+
+def test_a_click_in_a_shuffle_plays_that_picture_and_keeps_the_shuffle(library):
+    """Issue #5: jumping used to walk the rest of the list in path order."""
+    playlist = Playlist(library, order="shuffle", persist=False)
+    playlist.refresh()
+    for _ in range(3):                                   # some of the round shown
+        playlist.next()
+    already_shown = list(playlist._ids[: playlist._pos + 1])
+    still_to_come = list(playlist._ids[playlist._pos + 1:])
+    target = already_shown[0]
+
+    shown = playlist.jump_to(target)
+
+    assert [r.id for r in shown] == [target]
+    # What comes after is exactly what was to come before the click.
+    assert playlist._ids[playlist._pos + 1:] == still_to_come
+
+
+def test_a_click_in_an_ordered_slideshow_carries_on_from_there(library):
+    playlist = Playlist(library, order="name", persist=False)
+    playlist.refresh()
+    target = playlist._ids[3]
+    playlist.jump_to(target)
+    assert [r.id for r in playlist.next()] == [playlist._ids[4]]

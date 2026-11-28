@@ -54,6 +54,8 @@ MAX_SKIPPED = 20
 
 #: How long the frame waits before looking again when there is nothing to show.
 EMPTY_RETRY = 10.0
+#: A playing film whose position has not changed for this long is stuck.
+VIDEO_STALL_SECONDS = 20.0
 
 
 class SlideshowController:
@@ -67,6 +69,7 @@ class SlideshowController:
         #: How that picture was laid out (cover/contain/blur/mat), for the API.
         self.current_fit = ""
         self.next_change_at = 0.0
+        self._video_progress: tuple[float, float] | None = None
         self.slide_started = 0.0
         self.video_started = False
         #: The message the placeholder is currently showing, so it is not
@@ -263,7 +266,7 @@ class SlideshowController:
         if self.placeholder_shown == (message, subtitle) or self.renderer is None:
             return
         image = no_files_screen(
-            (self.frame.backend.width, self.frame.backend.height),
+            self.frame.screen_size,
             self.config.viewer.no_files_img,
             message=message,
             subtitle=subtitle,
@@ -392,14 +395,42 @@ class SlideshowController:
         frame = video.poll()
         if frame is not None:
             renderer.current.flip_v = True
+            # The frame arrives at the clip's own size (see VideoPlayer.play),
+            # so the renderer does the fitting: letterboxed, or filling the
+            # screen when the player is set to cover.
+            renderer.current.fit = "cover" if getattr(video, "fit", "") == "cover" else "contain"
             renderer.current.texture.update(frame.data, frame.width, frame.height)
             self.frame.mark_dirty()
+        if video.playing and self._video_stalled(video):
+            # A film whose position has stopped moving never reaches its end,
+            # and the slide used to stay on the wall for good -- the progress
+            # bar creeping forward and jumping back for hours (issue #15).
+            _log.warning("video has not moved for %.0f s; moving on", VIDEO_STALL_SECONDS)
+            self.stop_video()
+            self.end_slide()
+            return
         if video.playing:
             # However long a still picture is given, a video gets its own
             # length: the deadline is pushed ahead for as long as it runs.
             self.hold_slide()
         else:
             self.end_slide()
+
+    def _video_stalled(self, video) -> bool:
+        """True once a playing film's position has not changed for a while."""
+        if getattr(video, "paused", False) or self.frame.paused:
+            self._video_progress = None             # a held film is not stuck
+            return False
+        position = getattr(video, "position", None)
+        if position is None:                    # a player that cannot say
+            return False
+        now = time.monotonic()
+        position = round(float(position), 2)
+        last = self._video_progress
+        if last is None or position != last[0]:
+            self._video_progress = (position, now)
+            return False
+        return now - last[1] >= VIDEO_STALL_SECONDS
 
     def start_video(self, path: str | None) -> None:
         if not path:
@@ -417,7 +448,7 @@ class SlideshowController:
                 return
             if self.frame.video is None:
                 self.frame.video = VideoPlayer(
-                    (self.frame.backend.width, self.frame.backend.height),
+                    self.frame.screen_size,
                     mute=cfg.video_mute,
                     loop=cfg.video_loop,
                     max_seconds=self.video_window(),
@@ -436,6 +467,7 @@ class SlideshowController:
             self.end_slide()
 
     def stop_video(self) -> None:
+        self._video_progress = None
         if self.frame.video is not None:
             self.frame.video.stop()
         self.video_started = False

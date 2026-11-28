@@ -47,9 +47,11 @@ class DisplayConfig:
     #: it likes.  A mode the connector does not list is refused with the list
     #: of the ones it does, rather than rendering somewhere nobody can see.
     mode: str = ""
-    #: 0 or 180.  A quarter turn is done by the kernel instead
-    #: (``video=HDMI-A-1:1080x1920M@60,rotate=90`` in cmdline.txt) so the Pi
-    #: reports a portrait mode and every layer works in real pixels.
+    #: How the monitor hangs: 0, 180, or a quarter turn for a portrait frame --
+    #: 90 for a monitor turned clockwise, 270 anticlockwise.  The Pi's display
+    #: hardware cannot turn a picture by 90 degrees and most monitors offer no
+    #: portrait mode, so the frame lays everything out upright on a canvas of
+    #: the turned shape and turns that onto the panel (issue #10).
     rotate: int = 0
     vsync: bool = True
     #: Only applies while something is animating; a still picture draws nothing.
@@ -88,6 +90,12 @@ class ViewerConfig:
     #: looks the same.  A picture that already matches the panel is shown edge
     #: to edge whatever is listed here, because that crops nothing.
     fit_choices: list[str] = field(default_factory=lambda: ["mat"])
+    #: What ``fit: auto`` does with a picture whose shape is *close* to the
+    #: panel's -- within ``mat_tolerance``, so not different enough to mat.
+    #: ``cover`` fills the screen and crops the small difference away; ``blur``
+    #: and ``contain`` show all of the picture, on a blurred copy of itself or
+    #: on the background colour (issue #8).
+    fit_close: str = "cover"
     blur_amount: float = 20.0
     blur_zoom: float = 1.06
     blur_dim: float = 0.55

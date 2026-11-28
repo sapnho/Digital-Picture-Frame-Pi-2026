@@ -182,9 +182,7 @@ function render(next) {
     $("#interval-out").textContent = interval.value;
   }
 
-  const pct = state.interval > 0
-    ? 100 * (1 - Math.min(1, (state.next_change_in || 0) / state.interval)) : 0;
-  $("#progress-bar").style.width = `${pct}%`;
+  drawProgress();
 
   renderRestartNotice();
   // No systemd, no power-off: a button that could only ever report a failure
@@ -262,11 +260,66 @@ function connect() {
 }
 connect();
 api("/api/state").then(render).catch(() => {});
-setInterval(() => { if (state && !state.paused) {
-  state.next_change_in = Math.max(0, (state.next_change_in || 0) - 1);
-  const pct = state.interval > 0 ? 100 * (1 - state.next_change_in / state.interval) : 0;
+api("/api/config/schema").then(drawKeys).catch(() => {});
+
+/* -------------------------------------------------------------- keys */
+/* Which key does what, read from the frame's own keymap, so a changed key
+   shows up here too (issue #2). Hidden when the keyboard is switched off. */
+const KEY_ACTIONS = {
+  next: "next", previous: "previous", pause: "pause / carry on",
+  toggle_pause: "pause / carry on", resume: "carry on",
+  display_toggle: "screen on/off", info_toggle: "caption",
+  clock_toggle: "clock", delete: "remove picture", quit: "quit",
+};
+const KEY_NAMES = {
+  RIGHT: "→", LEFT: "←", UP: "↑", DOWN: "↓", SPACE: "Space",
+  DELETE: "Del", ESC: "Esc", ENTER: "Enter", BACKSPACE: "⌫",
+};
+function schemaValue(schema, key) {
+  for (const section of (schema && schema.sections) || []) {
+    for (const field of section.fields || []) {
+      if (field.key === key) return field.value;
+    }
+  }
+  return undefined;
+}
+function drawKeys(schema) {
+  const box = $("#keys");
+  const keymap = schemaValue(schema, "input.keymap");
+  if (schemaValue(schema, "input.keyboard") === false || !keymap) {
+    box.hidden = true;
+    return;
+  }
+  const parts = Object.entries(keymap).map(([action, keys]) => {
+    const names = (Array.isArray(keys) ? keys : [keys]).map((k) => {
+      const name = String(k).toUpperCase().replace(/^KEY_/, "");
+      return `<kbd>${escapeHtml(KEY_NAMES[name] || name)}</kbd>`;
+    });
+    return `<span>${names.join(" ")} ${escapeHtml(KEY_ACTIONS[action] || action)}</span>`;
+  });
+  box.innerHTML = `<span class="keys-head">Keyboard</span> ${parts.join("")}`;
+  box.hidden = parts.length === 0;
+}
+/* The bar measures the time left against the slide's own length -- the
+   interval for a photograph, the film's length for a video -- not always
+   against the interval (issue #15). Between pushes from the frame it counts
+   down by itself, but not for a video: a film that plays slower than real
+   time reports its own time left, and counting down past that made the bar
+   creep forward and jump back on every update. */
+function slideLength() {
+  return state.slide_length > 0 ? state.slide_length : state.interval;
+}
+function drawProgress() {
+  const length = slideLength();
+  const pct = length > 0
+    ? 100 * (1 - Math.min(1, Math.max(0, state.next_change_in || 0) / length)) : 0;
   $("#progress-bar").style.width = `${pct}%`;
-} }, 1000);
+}
+setInterval(() => {
+  if (!state || state.paused || (state.video && state.video.playing)) return;
+  state.next_change_in = Math.max(0, (state.next_change_in || 0) - 1);
+  drawProgress();
+}, 1000);
 
 /* --------------------------------------------------------------- filter */
 /* Everything in this panel changes what the frame shows, not what the grid
@@ -375,6 +428,18 @@ function showDateWindow(active) {
 }
 $("#f-reset").onclick = () => applyFilter({ reset: true });
 $("#only-selected").addEventListener("change", loadLibrary);
+$("#more").addEventListener("click", () => loadLibrary(true));
+
+function drawLibraryCount() {
+  if (!state) return;
+  const total = (state.library && state.library.files) || 0;
+  const showing = state.playlist_size || 0;
+  const filtered = !!(state.filters && state.filters.active);
+  $("#library-count").textContent =
+    `${fmt(libraryOffset)} shown here · ${fmt(total)} in the library · ` +
+    (filtered ? `the frame is showing ${fmt(showing)} of them (a filter is set)`
+              : "the frame is showing all of them");
+}
 
 /* The panel's own contents: the folders, tags and places that exist. */
 async function loadFilterOptions() {
@@ -421,21 +486,31 @@ function showFilter(f) {
 let libraryTimer = null;
 $("#search").addEventListener("input", () => {
   clearTimeout(libraryTimer);
-  libraryTimer = setTimeout(loadLibrary, 250);
+  libraryTimer = setTimeout(() => loadLibrary(), 250);
 });
-$("#folder").addEventListener("change", loadLibrary);
+$("#folder").addEventListener("change", () => loadLibrary());
 
-async function loadLibrary() {
+const LIBRARY_PAGE = 120;
+let libraryOffset = 0;
+
+/* One page at a time, newest first, with "Show more" for the next; a count
+   says how many there are, and whether the frame is showing all of them --
+   with no filter set, "only the ones the frame is showing" is everything, so
+   ticking it changes nothing on purpose (issue #5). */
+async function loadLibrary(more) {
+  if (more !== true) libraryOffset = 0;
   loadFilterOptions();
   const q = $("#search").value.trim();
   const folder = $("#folder").value;
-  const selected = $("#only-selected").checked ? "&selected=1" : "";
-  let photos = await api(
-    `/api/library/photos?limit=120&q=${encodeURIComponent(q)}${selected}`);
-  if (folder) photos = photos.filter((p) => p.folder === folder);
+  const onlySelected = $("#only-selected").checked;
+  const params = new URLSearchParams({ limit: LIBRARY_PAGE, offset: libraryOffset, q });
+  if (onlySelected) params.set("selected", "1");
+  if (folder) params.set("folder", folder);
+  const photos = await api(`/api/library/photos?${params}`);
   const grid = $("#grid");
-  grid.innerHTML = "";
-  $("#grid-empty").hidden = photos.length > 0;
+  if (libraryOffset === 0) grid.innerHTML = "";
+  libraryOffset += photos.length;
+  $("#grid-empty").hidden = libraryOffset > 0;
   for (const p of photos) {
     const card = document.createElement("figure");
     card.className = "card";
@@ -445,9 +520,13 @@ async function loadLibrary() {
       (p.is_video ? `<span class="badge">video</span>` : "") +
       `<figcaption>${escapeHtml(p.title || p.basename)}</figcaption>`;
     card.querySelector("img").onload = (e) => e.target.classList.add("ready");
+    card.title = `${p.path}\nClick to show it now; the slideshow then carries on as before.`;
     card.onclick = () => send("jump", { id: p.id });
     grid.appendChild(card);
   }
+  // A search reads one page and no more; everything else pages.
+  $("#more").hidden = q !== "" || photos.length < LIBRARY_PAGE;
+  drawLibraryCount();
   if ($("#folder").options.length <= 1) {
     const folders = await api("/api/library/folders");
     folders.forEach((f) => {
@@ -741,6 +820,7 @@ let openJob = null;          // the job whose sheet is on screen, if any
 
 async function loadSettings() {
   SCHEMA = await api("/api/config/schema");
+  drawKeys(SCHEMA);
   drawJobs();
   // Only when it is on screen: drawing the full list wires up every control on
   // it, and the address-tiers editor asks the frame for a preview as it does.
@@ -947,6 +1027,7 @@ function stopSyncPolling() {
 function drawSheetExtra(job) {
   const box = $("#sheet-extra");
   stopSyncPolling();
+  delete box.dataset.drawn;          // whatever drawSync last drew is gone now
   if (!job || job.name !== "sync") {
     box.hidden = true;
     box.innerHTML = "";
@@ -965,6 +1046,7 @@ async function refreshSync() {
   try {
     drawSync(await api("/api/sync"));
   } catch (err) {
+    delete $("#sheet-extra").dataset.drawn;
     $("#sheet-extra").innerHTML =
       `<div class="panel"><p class="muted">The frame could not be asked about ` +
       `Syncthing just now.</p></div>`;
@@ -1048,7 +1130,30 @@ function drawSync(s) {
   if (s.error) {
     rows.push(`<p class="sync-error">${escapeHtml(s.error)}</p>`);
   }
-  box.innerHTML = `<div class="panel">${rows.join("")}</div>`;
+  const html = `<div class="panel">${rows.join("")}</div>`;
+  // The panel polls every few seconds. Redrawing it wholesale each time wiped
+  // the "Add a machine" boxes while somebody was pasting an id into them
+  // (issue #13), so: nothing changed, nothing redrawn; and when it does
+  // change, whatever was typed and where the cursor was survive the redraw.
+  if (box.dataset.drawn === html) return;
+  const typed = {};
+  for (const id of ["sync-id", "sync-name"]) {
+    const input = document.getElementById(id);
+    if (input) typed[id] = input.value;
+  }
+  const active = document.activeElement;
+  const focusId = active && typed.hasOwnProperty(active.id) ? active.id : null;
+  const caret = focusId ? [active.selectionStart, active.selectionEnd] : null;
+  box.innerHTML = html;
+  box.dataset.drawn = html;
+  for (const [id, value] of Object.entries(typed)) {
+    const input = document.getElementById(id);
+    if (input) input.value = value;
+  }
+  if (focusId) {
+    const input = document.getElementById(focusId);
+    if (input) { input.focus(); input.setSelectionRange(caret[0], caret[1]); }
+  }
   box.querySelectorAll("[data-sync]").forEach((el) => {
     el.onclick = () => syncAction(el);
   });

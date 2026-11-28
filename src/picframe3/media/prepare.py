@@ -68,6 +68,8 @@ class PrepareOptions:
     upscale_limit: float = 2.5        # never enlarge a small image more than this
     #: What ``fit="auto"`` may do with a picture that does not match the panel.
     fit_choices: tuple[str, ...] = ("mat",)
+    #: What ``fit="auto"`` does with a picture close to the panel's shape.
+    fit_close: str = "cover"
     #: Largest picture to decode, in pixels, measured after any DCT scaling.
     #: 0 turns the limit off.  See :func:`open_oriented`.
     max_decode_pixels: int = DEFAULT_MAX_DECODE_PIXELS
@@ -270,9 +272,11 @@ def prepare(
         if mat_module.should_mat(loaded[0].size, target, style.tolerance):
             fit = pick_auto_fit(opts.fit_choices, metas[0].path if metas else "")
         else:
-            # Already the panel's shape: filling the screen crops nothing, so
-            # there is no treatment to choose between.
-            fit = "cover"
+            # Close to the panel's shape, so not worth a mat.  Filling the
+            # screen crops at most the small difference -- or, when the owner
+            # would rather lose nothing, the picture goes on a blurred copy of
+            # itself or on the background instead.
+            fit = opts.fit_close if opts.fit_close in ("cover", "blur", "contain") else "cover"
 
     if len(loaded) > 1 and fit != "mat":
         merged = pair_portraits(loaded[0], loaded[1], background=opts.background)

@@ -94,7 +94,7 @@ class ConfigApplier:
         frame.renderer.transition_name = cfg.transition
         frame.renderer.transition_time = cfg.transition_time
         frame.renderer.transition_pool = transitions.resolve_pool(cfg.transition_choices)
-        frame.playlist.portrait_pairs = cfg.portrait_pairs
+        frame.playlist.portrait_pairs = frame.pairs_fit(cfg.portrait_pairs)
         frame.playlist.recent_days = cfg.recent_days
         if key.endswith("order"):
             frame.playlist.set_order(cfg.order)
@@ -114,11 +114,9 @@ class ConfigApplier:
             frame.set_brightness(cfg.brightness)
         elif key.endswith("background"):
             frame.renderer.background = tuple(cfg.background)
-        elif key.endswith("rotate"):
-            frame.renderer.rotate = cfg.rotate
-            frame._clock_minute = None
-            if frame.current:
-                frame._build_info_overlay(frame.current)
+        # display.rotate is not applied live: a quarter turn changes the shape
+        # every picture, caption and prepared slide is laid out for, so it
+        # takes effect on the restart the settings page offers.
 
     def _on_geo(self, key: str) -> None:
         frame = self.frame

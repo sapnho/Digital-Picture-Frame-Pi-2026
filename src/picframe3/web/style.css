@@ -200,9 +200,18 @@ main { padding: clamp(16px, 4vw, 32px); max-width: 1280px; margin: 0 auto; }
   border: 1px solid var(--line);
   overflow: hidden;
   aspect-ratio: 16 / 9;
+  /* No taller than 60 % of the window: at full width on a laptop the bottom of
+     the picture ran off the screen, which looked like a crop and pushed the
+     controls out of sight (issue #3). */
+  width: min(100%, calc(60vh * 16 / 9));
+  margin-inline: auto;
   display: grid; place-items: center;
 }
-.stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* Pinned to the box. As a grid item its 100 % height never took effect, so a
+   square or upright picture grew to the full width and the box cut it off --
+   "contain" in name only (issue #3). */
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%;
+             object-fit: contain; display: block; }
 .empty { color: var(--muted); padding: 40px; text-align: center; }
 .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--tint); }
 .progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
@@ -682,3 +691,15 @@ pre { white-space: pre-wrap; font-size: 12.5px; }
   text-align: center;
   vertical-align: baseline;
 }
+
+/* ---- which key does what (Now playing) ---- */
+.keys { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin: 10px 0 0; }
+.keys-head { font-weight: 700; }
+.keys kbd {
+  font: inherit; font-size: 11.5px; padding: 1px 6px; border: 1px solid var(--line);
+  border-bottom-width: 2px; border-radius: 4px; background: var(--tint);
+}
+
+/* ---- library paging ---- */
+.library-count { font-size: 12.5px; margin: 0 0 10px; }
+.more { text-align: center; margin: 16px 0 0; }

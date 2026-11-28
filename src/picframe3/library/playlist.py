@@ -743,9 +743,26 @@ class Playlist:
         return self.next()
 
     def jump_to(self, file_id: int) -> list[Record]:
-        try:
-            self._pos = self._ids.index(file_id) - 1
-        except ValueError:
+        """Show one picture now, then carry on as before.
+
+        In a shuffle the picture is lifted out of the list and played next;
+        the round's order is otherwise left alone.  Moving the cursor to it
+        instead -- which is right for an ordered slideshow, where carrying on
+        from there is the point -- sent a shuffle through the pictures already
+        shown this round, which sit at the front of the list in path order: a
+        click in the library looked like it had switched the frame to playing
+        files one after another (issue #5).
+        """
+        if file_id in self._ids:
+            index = self._ids.index(file_id)
+            if self.order in ("shuffle", "random"):
+                self._ids.pop(index)
+                if index <= self._pos:
+                    self._pos -= 1
+                self._ids.insert(self._pos + 1, file_id)
+            else:
+                self._pos = index - 1
+        else:
             rec = self.library.get(file_id)
             if rec is None:
                 return []

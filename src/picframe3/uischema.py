@@ -64,7 +64,7 @@ SECTION_LABELS = {
 
 NOTES = {
     "display.backend": "`auto` uses the screen if there is one, otherwise renders offscreen.",
-    "display.rotate": "0 or 180. For a quarter turn rotate in the kernel (`video=HDMI-A-1:1080x1920M@60,rotate=90`) so the Pi reports a portrait mode.",
+    "display.rotate": "How the monitor hangs. `90` for a monitor turned clockwise (its top edge now on the right), `270` turned anticlockwise, `180` upside down. Picture, captions and clock are laid out upright for the turned screen; no kernel setting is needed. Takes effect on restart. If the picture comes out upside down, use the other quarter turn.",
     "display.device": "`/dev/dri/card1`. Empty takes the first card with a connected output.",
     "display.connector": "`HDMI-A-1`, `HDMI-A-2`, `DSI-1`… Empty takes the first connected output.",
     "display.mode": "`3840x2160@30`, `1920x1080`. Empty takes the mode the screen says it prefers, which is almost always right — name one when it is not: a 4K television asks for 2160p60, which a Pi 4 cannot drive without `hdmi_enable_4kp60` in `config.txt`. `picframe3 doctor` lists what this screen offers.",
@@ -89,6 +89,7 @@ NOTES = {
     "slideshow.kenburns_zoom": "How far in the pan starts, e.g. 1.12 = 12% larger than the screen.",
     "viewer.fit": "How a picture is placed on the screen. `auto` decides by shape and is what most frames want.",
     "viewer.fit_choices": "What `fit: auto` may do with a picture whose shape does not match the panel. Several means \"pick one of these\", chosen from the file path so a given photograph always looks the same. A picture that already matches the panel is shown edge to edge regardless, because that crops nothing.",
+    "viewer.fit_close": "What `fit: auto` does with a picture close to the screen's shape (within `mat_tolerance`): `cover` fills the screen and crops the small difference, `blur` shows all of it on a blurred copy of itself, `contain` on the background colour.",
     "viewer.blur_amount": "Radius of the blurred backdrop behind a letterboxed picture.",
     "viewer.blur_zoom": "How far the blurred backdrop is enlarged, so its edges are off screen.",
     "viewer.blur_dim": "0 = black edges, 1 = the blurred copy at full strength.",
@@ -96,7 +97,7 @@ NOTES = {
     "viewer.shrink_oversized": "What happens to a picture past that size. On, the frame opens it once in a separate process and keeps a screen-sized copy in its cache, so the photograph is shown from then on; the original is never moved, changed or deleted. Off leaves such a picture out of the slideshow.",
     "viewer.max_decode_megapixels": "The largest picture the frame will open. A photograph from a camera or a phone is scaled down while it is decoded and never reaches this; a huge PNG or TIFF scan cannot be, and would take the frame down with it, so past this size it is skipped and the log says so. 0 turns the limit off.",
     "viewer.mat_style": "Tick several and each picture gets one of them. `polaroid` deliberately sits the print high with a deep lower margin; if pictures look badly centred, this style is usually why.",
-    "viewer.mat_tolerance": "How different the picture and screen shapes must be before `auto` mats. `-1` always mats.",
+    "viewer.mat_tolerance": "How different the picture and screen shapes must be before `auto` mats: the share of the screen an uncropped picture would leave empty, `1 - smaller ratio / larger ratio` of the two width-to-height ratios. A 3:2 photo on a 16:9 screen leaves `1 - 1.5/1.778 = 0.156`, a portrait 2:3 photo `0.625`; so `0.2` mats portraits and not 3:2 landscapes. `-1` always mats.",
     "viewer.mat_outer_color": "Red, green, blue, 0–255. Empty derives the colour from the photograph.",
     "viewer.mat_inner_color": "Red, green, blue, 0–255. Empty is a darker shade of the outer mat.",
     "viewer.mat_outer_border": "Width of the board, in pixels at 1080p, scaled to your panel.",
@@ -224,6 +225,7 @@ LABELS = {
     "display.mode": "Screen mode",
     "transition_choices": "Transitions “random” may use",
     "fit_choices": "What “auto” may do with a mismatched picture",
+    "fit_close": "What “auto” does with a nearly matching picture",
     "mat_style": "Mat styles",
     "show_text": "Caption elements",
     "text_separator": "Between caption elements",
@@ -431,7 +433,7 @@ def redact(data: dict) -> dict:
 LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "health", "network",
                  "sync"}
 LIVE_KEYS = {
-    "display.brightness", "display.rotate", "display.background",
+    "display.brightness", "display.background",
     "library.subfolder", "logging.level",
     # Read when the picture is published rather than when the bridge starts,
     # so changing any of them takes effect on the next picture.
@@ -500,6 +502,7 @@ LIMITS: dict[str, tuple[float | None, float | None]] = {
 CHOICES: dict[str, list[str]] = {
     "display.backend": ["auto", "kms", "headless"],
     "viewer.fit": ["auto", "cover", "contain", "blur", "mat"],
+    "viewer.fit_close": ["cover", "blur", "contain"],
     "viewer.text_justify": ["L", "C", "R"],
     "viewer.clock_position": ["TL", "TC", "TR", "BL", "BC", "BR"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -626,7 +629,10 @@ def _options() -> dict[str, list[dict[str, str]]]:
         "geo-detail": pairs(DETAIL_LABELS.items()),
         "separator": pairs([("  ·  ", "Dot  ·"), (" – ", "Dash  –"),
                             (", ", "Comma  ,"), ("\n", "One per line")]),
-        "rotate": pairs([("0", "Upright"), ("180", "Upside down")]),
+        "rotate": pairs([("0", "Upright"),
+                         ("90", "Portrait \u2014 monitor turned clockwise"),
+                         ("270", "Portrait \u2014 monitor turned anticlockwise"),
+                         ("180", "Upside down")]),
         "sync-directions": pairs([
             ("sendreceive", "Send & receive \u2014 two-way"),
             ("receiveonly", "Receive only \u2014 the frame never sends a change"),
@@ -817,7 +823,9 @@ def _state_sleep(c) -> str:
 
 def _state_screen(c) -> str:
     d = c.display
-    turn = {0: "Upright", 180: "Upside down"}.get(int(d.rotate or 0), f"{d.rotate}°")
+    turn = {0: "Upright", 90: "Portrait (turned clockwise)",
+            270: "Portrait (turned anticlockwise)",
+            180: "Upside down"}.get(int(d.rotate or 0), f"{d.rotate}°")
     backend = {"auto": "automatic backend", "kms": "kms backend",
                "headless": "no screen — headless"}.get(d.backend, d.backend)
     mode = d.mode.strip() if d.mode else ""
@@ -890,7 +898,7 @@ JOBS = [
                 "slideshow.transition_time", "slideshow.order"]},
     {"name": "framing", "kicker": "Framing", "title": "How a picture sits on screen",
      "section": "viewer", "state": _state_framing,
-     "fields": ["viewer.fit", "viewer.fit_choices", "viewer.mat_style",
+     "fields": ["viewer.fit", "viewer.fit_choices", "viewer.fit_close", "viewer.mat_style",
                 "viewer.mat_outer_border", "viewer.mat_outer_color",
                 "viewer.mat_texture"]},
     {"name": "captions", "kicker": "Captions", "title": "What is written over the picture",

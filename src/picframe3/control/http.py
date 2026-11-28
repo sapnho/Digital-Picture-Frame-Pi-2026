@@ -731,8 +731,8 @@ class HttpServer:
 
         @api.get("/api/library/photos", dependencies=guard)
         async def photos(q: str = "", limit: int = Query(60, le=500), offset: int = 0,
-                         selected: bool = False):
-            records = await _in_thread(self._photos, q, limit, offset, selected)
+                         selected: bool = False, folder: str = ""):
+            records = await _in_thread(self._photos, q, limit, offset, selected, folder)
             return [_summary(r) for r in records]
 
         @api.get("/api/library/photo/{file_id}", dependencies=guard)
@@ -1058,8 +1058,25 @@ class HttpServer:
                           for p, n in self.app.library.locations()[:200]],
         }
 
-    def _photos(self, q: str, limit: int, offset: int, selected: bool) -> list:
-        """The library grid's page of records.  Called in a thread."""
+    def _photos(self, q: str, limit: int, offset: int, selected: bool,
+                folder: str = "") -> list:
+        """The library grid's page of records.  Called in a thread.
+
+        ``folder`` is applied here rather than in the browser: filtering one
+        page of 120 there made a folder look empty whenever its pictures were
+        not among the newest 120 (issue #5).
+        """
+        if folder and not selected and not q:
+            return self.app.library.query(
+                "SELECT * FROM files WHERE hidden=0 AND folder=? "
+                "ORDER BY COALESCE(taken_at, mtime) DESC LIMIT ? OFFSET ?",
+                (folder, limit, offset),
+            )
+        if folder:
+            # Search and the selection have their own reach; read further and
+            # trim to the folder, the way a search inside the selection does.
+            records = self._photos(q, min(limit * 10, 2000), offset, selected)
+            return [r for r in records if r.folder == folder][:limit]
         if selected:
             # Exactly what the slideshow is drawing from, in the same order
             # the grid shows everything else: newest first.  A search inside

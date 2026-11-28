@@ -689,11 +689,45 @@ def cmd_config(args) -> int:
         config.set(key.strip(), _literal(value.strip()))
         config.save()
         print(f"{key.strip()} = {config.get(key.strip())}")
+        # The running frame does not watch its file, so a change made here
+        # used to sit in it until the next restart while `--get` reported it
+        # as set (issue #14). Ask the frame to read the file again.
+        print(_ask_frame_to_reload(config))
         return 0
     import yaml
 
     print(yaml.safe_dump(config.as_dict(), sort_keys=False, allow_unicode=True))
     return 0
+
+
+def _ask_frame_to_reload(config) -> str:
+    """Tell a frame running on this Pi to re-read its configuration file.
+
+    Through its own web interface on the loopback address -- the one way in
+    that every frame with the interface switched on has. Says what happened,
+    so the person at the terminal knows whether the change is live yet.
+    """
+    import base64
+    import urllib.error
+    import urllib.request
+
+    later = "it takes effect when the frame next starts"
+    if not config.http.enabled:
+        return f"The web interface is off, so {later} (or: sudo systemctl restart picframe3@$USER)."
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{config.http.port}/api/reload", data=b"{}", method="POST",
+        headers={"Content-Type": "application/json"})
+    if config.http.auth_user:
+        token = base64.b64encode(
+            f"{config.http.auth_user}:{config.http.auth_password}".encode()).decode()
+        request.add_header("Authorization", f"Basic {token}")
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            if 200 <= response.status < 300:
+                return "The running frame has picked it up."
+    except (urllib.error.URLError, OSError):
+        pass
+    return f"No running frame answered, so {later}."
 
 
 def _literal(text: str):

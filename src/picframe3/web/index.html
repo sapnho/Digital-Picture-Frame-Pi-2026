@@ -76,6 +76,7 @@
       <button id="shot" class="btn" title="Capture what is actually on the frame's screen">Screenshot</button>
       <button id="del" class="btn btn-danger" title="Move this picture out of the library">Remove</button>
     </div>
+    <p id="keys" class="keys muted" hidden></p>
 
     <div class="sliders">
       <label>Brightness <output id="brightness-out">100%</output>
@@ -152,8 +153,10 @@
         Only the ones the frame is showing</label>
       <button id="rescan" class="btn">Rescan</button>
     </div>
+    <p id="library-count" class="muted library-count"></p>
     <div id="grid" class="grid"></div>
     <p id="grid-empty" class="empty" hidden>Nothing matches.</p>
+    <p class="more"><button id="more" class="btn" type="button" hidden>Show more</button></p>
   </section>
 
   <!-- ------------------------------------------------------ Removed -->

@@ -136,11 +136,90 @@ def test_half_turn_rotates_the_picture(gl_backend):
 
 
 @needs_gl
-def test_rotate_rejects_quarter_turns(gl_backend, caplog):
+def test_rotate_takes_quarter_turns_and_refuses_odd_angles(gl_backend, caplog):
     renderer = Renderer(gl_backend)
     renderer.rotate = 90
+    assert renderer.rotate == 90
+    assert renderer.size == (90, 160)             # the shape on the wall
+    renderer.rotate = 45
     assert renderer.rotate == 0
-    assert "kernel" in caplog.text
+    assert "quarter turn" in caplog.text
+    renderer.close()
+
+
+# -- a monitor hung upright (issue #10) ---------------------------------------
+#
+# The test picture says which way is up: red along its top edge, blue along its
+# left edge, green elsewhere.  A caption bar goes along the bottom.  Whatever
+# the turn, the viewer -- standing in front of the turned monitor -- must see
+# red at the top, blue on the left and the caption at the bottom.
+
+def _upright_test_picture(w, h):
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (w, h), (0, 200, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, 0, w - 1, h // 8], fill=(255, 0, 0))          # top
+    draw.rectangle([0, h // 8 + 1, w // 8, h - 1], fill=(0, 0, 255))  # left
+    return image
+
+
+def _what_the_viewer_sees(panel, turn):
+    """Undo the monitor's physical turn: the panel pixels as seen on the wall."""
+    import numpy as np
+
+    if turn == 90:      # turned clockwise: the panel's top edge is on the right
+        return np.rot90(panel, k=-1)
+    if turn == 270:
+        return np.rot90(panel, k=1)
+    if turn == 180:
+        return np.rot90(panel, k=2)
+    return panel
+
+
+def _dominant(pixel):
+    r, g, b = (int(v) for v in pixel[:3])
+    return max((r, "red"), (g, "green"), (b, "blue"))[1]
+
+
+@needs_gl
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_the_viewer_sees_the_picture_upright_however_the_monitor_hangs(gl_backend, turn):
+    from PIL import Image
+
+    renderer = Renderer(gl_backend)
+    renderer.rotate = turn
+    w, h = renderer.size
+    slide = Slide(Texture.from_image(_upright_test_picture(w, h), srgb=True), fit="cover")
+    renderer.show(slide, duration=0)
+    caption = Image.new("RGBA", (w, max(4, h // 10)), (255, 255, 255, 255))
+    renderer.set_overlay("info", caption, x=0, y=h - caption.height)
+    renderer.draw()
+    seen = _what_the_viewer_sees(gl_backend.read_pixels(), turn)
+
+    assert seen.shape[:2] == (h, w)
+    assert _dominant(seen[1, w // 2]) == "red"                 # top edge
+    assert _dominant(seen[h // 2, 1]) == "blue"                # left edge
+    assert _dominant(seen[h // 2, w // 2]) == "green"          # middle
+    assert tuple(seen[h - 2, w // 2][:3]) == (255, 255, 255)   # caption at the bottom
+    renderer.close()
+
+
+@needs_gl
+@pytest.mark.parametrize("turn", [90, 270])
+def test_a_screenshot_of_a_turned_frame_comes_out_upright(gl_backend, turn):
+    renderer = Renderer(gl_backend)
+    renderer.rotate = turn
+    w, h = renderer.size
+    renderer.show(Slide(Texture.from_image(_upright_test_picture(w, h), srgb=True)),
+                  duration=0)
+    shots = []
+    renderer.draw(after_draw=lambda: shots.append(renderer.capture()))
+    (shot,) = shots
+
+    assert shot.shape[:2] == (h, w)                             # tall, like the wall
+    assert _dominant(shot[1, w // 2]) == "red"
+    assert _dominant(shot[h // 2, 1]) == "blue"
     renderer.close()
 
 

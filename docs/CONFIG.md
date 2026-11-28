@@ -26,7 +26,7 @@ Which screen to use and how hard to drive it.
 | `device` | str | None | `None` | `/dev/dri/card1`. Empty takes the first card with a connected output. *(takes effect on restart)* *(advanced)* |
 | `connector` | str | None | `None` | `HDMI-A-1`, `HDMI-A-2`, `DSI-1`… Empty takes the first connected output. *(takes effect on restart)* *(advanced)* |
 | `mode` | string | *(empty)* | `3840x2160@30`, `1920x1080`. Empty takes the mode the screen says it prefers, which is almost always right — name one when it is not: a 4K television asks for 2160p60, which a Pi 4 cannot drive without `hdmi_enable_4kp60` in `config.txt`. `picframe3 doctor` lists what this screen offers. *(takes effect on restart)* |
-| `rotate` | integer | `0` | 0 or 180. For a quarter turn rotate in the kernel (`video=HDMI-A-1:1080x1920M@60,rotate=90`) so the Pi reports a portrait mode. |
+| `rotate` | integer | `0` | How the monitor hangs. `90` for a monitor turned clockwise (its top edge now on the right), `270` turned anticlockwise, `180` upside down. Picture, captions and clock are laid out upright for the turned screen; no kernel setting is needed. Takes effect on restart. If the picture comes out upside down, use the other quarter turn. *(takes effect on restart)* |
 | `vsync` | boolean | `True` | Page-flip on the vertical blank. Turning it off tears; it exists for debugging. *(takes effect on restart)* *(advanced)* |
 | `fps_limit` | number | `60.0` | Only applies while something is animating; a still picture draws no frames. *(takes effect on restart)* |
 | `background` | list of numbers | `[0.0, 0.0, 0.0, 1.0]` | Red, green, blue, alpha, each 0–1. Shown around a picture that does not fill the screen. *(advanced)* |
@@ -62,6 +62,7 @@ How a picture is composed on screen, and what is written over it.
 |---|---|---|---|
 | `fit` | string | `'auto'` | How a picture is placed on the screen. `auto` decides by shape and is what most frames want. |
 | `fit_choices` | list of strings | `['mat']` | What `fit: auto` may do with a picture whose shape does not match the panel. Several means "pick one of these", chosen from the file path so a given photograph always looks the same. A picture that already matches the panel is shown edge to edge regardless, because that crops nothing. |
+| `fit_close` | string | `'cover'` | What `fit: auto` does with a picture close to the screen's shape (within `mat_tolerance`): `cover` fills the screen and crops the small difference, `blur` shows all of it on a blurred copy of itself, `contain` on the background colour. |
 | `blur_amount` | number | `20.0` | Radius of the blurred backdrop behind a letterboxed picture. |
 | `blur_zoom` | number | `1.06` | How far the blurred backdrop is enlarged, so its edges are off screen. *(advanced)* |
 | `blur_dim` | number | `0.55` | 0 = black edges, 1 = the blurred copy at full strength. |
@@ -69,7 +70,7 @@ How a picture is composed on screen, and what is written over it.
 | `max_decode_megapixels` | number | `64.0` | The largest picture the frame will open. A photograph from a camera or a phone is scaled down while it is decoded and never reaches this; a huge PNG or TIFF scan cannot be, and would take the frame down with it, so past this size it is skipped and the log says so. 0 turns the limit off. *(advanced)* |
 | `shrink_oversized` | boolean | `True` | What happens to a picture past that size. On, the frame opens it once in a separate process and keeps a screen-sized copy in its cache, so the photograph is shown from then on; the original is never moved, changed or deleted. Off leaves such a picture out of the slideshow. *(advanced)* |
 | `mat_style` | string | `'single'` | Tick several and each picture gets one of them. `polaroid` deliberately sits the print high with a deep lower margin; if pictures look badly centred, this style is usually why. |
-| `mat_tolerance` | number | `0.01` | How different the picture and screen shapes must be before `auto` mats. `-1` always mats. |
+| `mat_tolerance` | number | `0.01` | How different the picture and screen shapes must be before `auto` mats: the share of the screen an uncropped picture would leave empty, `1 - smaller ratio / larger ratio` of the two width-to-height ratios. A 3:2 photo on a 16:9 screen leaves `1 - 1.5/1.778 = 0.156`, a portrait 2:3 photo `0.625`; so `0.2` mats portraits and not 3:2 landscapes. `-1` always mats. |
 | `mat_outer_color` | list[int] | None | `None` | Red, green, blue, 0–255. Empty derives the colour from the photograph. |
 | `mat_inner_color` | list[int] | None | `None` | Red, green, blue, 0–255. Empty is a darker shade of the outer mat. |
 | `mat_outer_border` | integer | `75` | Width of the board, in pixels at 1080p, scaled to your panel. |

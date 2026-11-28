@@ -308,16 +308,16 @@ class VideoPlayer:
     # -- control -----------------------------------------------------------
     def play(self, path: str) -> bool:
         self.stop()
-        w, h = self.size
-        # videoscale with add-borders keeps the aspect ratio and pads, so the
-        # texture handed to the renderer is always exactly screen sized and no
-        # special case for video is needed anywhere else.  The turn for a clip
-        # filmed upright happens before it (see _ORIENT), so the renderer never
-        # learns that a video was rotated either.
-        borders = "false" if self.fit == "cover" else "true"
+        # Frames are handed over at the clip's own size and the renderer
+        # scales them on the GPU, the way it already does for photographs.
+        # Scaling every frame to the screen on the CPU -- 33 MB of RGBA per
+        # frame on a 4K panel -- is what made video stutter and fall behind
+        # its own sound (issues #9 and #11; the change is yid21's). videoscale
+        # stays only to square non-square pixels, and the turn for a clip
+        # filmed upright still happens before it (see _ORIENT).
         sink_desc = (
-            f"videoconvert ! {_ORIENT} ! videoscale add-borders={borders} "
-            f"! video/x-raw,format=RGBA,width={w},height={h},pixel-aspect-ratio=1/1 "
+            f"videoconvert ! {_ORIENT} ! videoscale "
+            f"! video/x-raw,format=RGBA,pixel-aspect-ratio=1/1 "
             f"! appsink name=sink max-buffers=2 drop=true sync=true"
         )
         try:
