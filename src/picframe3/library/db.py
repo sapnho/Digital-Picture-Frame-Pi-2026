@@ -716,16 +716,29 @@ class Library:
         """
         conn = self.connect()
         gone: list[str] = []
+        outside: list[str] = []
         indexed = 0
+        prefixes = [r.rstrip(os.sep) + os.sep for r in roots]
         for row in conn.execute("SELECT path FROM files"):
             path = row["path"]
-            if roots and not any(path.startswith(r) for r in roots):
+            if prefixes and not any(path.startswith(p) for p in prefixes):
+                outside.append(path)
                 continue
             indexed += 1
             if not os.path.exists(path):
                 gone.append(path)
+        removed = 0
+        if outside:
+            # A folder taken out of library.picture_folders.  Its pictures
+            # used to stay in the index for good -- in the slideshow, in the
+            # library, in every count -- because this pass only ever looked
+            # under the folders still configured (issue #15).  No mount check
+            # applies: nothing has vanished, the owner chose a smaller library.
+            _log.info("removing %d indexed files that are outside the picture "
+                      "folders", len(outside))
+            removed = self.forget(outside)
         if not gone:
-            return 0
+            return removed
         share = len(gone) / indexed if indexed else 1.0
         signature = (len(gone), indexed)
         if 0 < max_fraction < share and self._prune_refused != signature:
@@ -737,10 +750,10 @@ class Library:
                 "If they really are gone, the next scan will remove them",
                 len(gone), indexed, share * 100,
             )
-            return 0
+            return removed
         self._prune_refused = None
         _log.info("removing %d indexed files that no longer exist", len(gone))
-        return self.forget(gone)
+        return removed + self.forget(gone)
 
     # -- reading -----------------------------------------------------------
     def get(self, file_id: int) -> Record | None:

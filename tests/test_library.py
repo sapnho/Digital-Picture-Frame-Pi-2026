@@ -430,3 +430,37 @@ def test_a_click_in_an_ordered_slideshow_carries_on_from_there(library):
     target = playlist._ids[3]
     playlist.jump_to(target)
     assert [r.id for r in playlist.next()] == [playlist._ids[4]]
+
+
+def test_a_folder_taken_out_of_the_settings_leaves_the_index(library, photo_dir):
+    """Issue #15: 75 000 files stayed in the index after the picture folder was
+    narrowed to one subfolder, and a rescan or a reboot never removed them."""
+    before = library.connect().execute("SELECT COUNT(*) FROM files").fetchone()[0]
+    narrower = photo_dir / "2024"
+    kept = len(list(narrower.glob("*.jpg")))
+
+    result = Scanner(library, [str(narrower)]).scan()
+
+    after = [r["path"] for r in library.connect().execute("SELECT path FROM files")]
+    assert len(after) == kept < before
+    assert all(path.startswith(str(narrower) + os.sep) for path in after)
+    assert result.removed == before - kept
+
+
+def test_a_folder_whose_name_merely_starts_the_same_is_not_inside(library, photo_dir, tmp_path):
+    """/pics/2024 must not keep /pics/2024-old alive."""
+    sibling = photo_dir / "2024-old"
+    sibling.mkdir()
+    from PIL import Image
+    Image.new("RGB", (80, 60)).save(sibling / "x.jpg")
+    Scanner(library, [str(photo_dir)]).scan()                     # index it
+    Scanner(library, [str(photo_dir / "2024")]).scan()            # narrow down
+    paths = [r["path"] for r in library.connect().execute("SELECT path FROM files")]
+    assert not any("2024-old" in p for p in paths)
+
+
+def test_a_missing_picture_folder_still_protects_the_index(library, photo_dir, tmp_path):
+    """The mount check comes first: nothing is removed while a folder is gone."""
+    before = library.connect().execute("SELECT COUNT(*) FROM files").fetchone()[0]
+    Scanner(library, [str(tmp_path / "not-mounted")]).scan()
+    assert library.connect().execute("SELECT COUNT(*) FROM files").fetchone()[0] == before
