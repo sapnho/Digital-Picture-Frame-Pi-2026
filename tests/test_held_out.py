@@ -447,6 +447,32 @@ async def test_the_removed_tab_can_tell_you_it_came_back(client, frame, photo_di
 
 
 @pytest.mark.asyncio
+async def test_one_that_came_back_is_listed_first_even_if_deleted_for_good(
+        client, frame, photo_dir):
+    """The note counts pictures that turned up again; the list must show
+    them.  On the real frame all four had been deleted for good, a filter the
+    page leaves off, so the note pointed at rows nobody could see."""
+    path = str(photo_dir / "2024" / "exif.jpg")
+    frame.current = [frame.library.by_path(path)]
+    await frame._delete_current(source="http")
+    stored_as = frame.removals.latest()["stored_as"]
+    shutil.copy2(os.path.join(frame.removals.folder, stored_as), path)
+    await frame._purge_removed(stored_as, source="http")
+    frame.scanner.scan()
+
+    later = str(photo_dir / "2023" / "img00.jpg")       # removed after it
+    frame.current = [frame.library.by_path(later)]
+    await frame._delete_current(source="http")
+
+    rows = client.get("/api/removed").json()
+    assert [r["came_back"] for r in rows] == [True, False]
+    assert rows[0]["stored_as"] == stored_as and rows[0]["purged_at"]
+    assert client.get("/api/removed/summary").json()["came_back"] == 1
+    # And nothing else that was deleted for good sneaks in with it.
+    assert all(not r["purged_at"] for r in rows[1:])
+
+
+@pytest.mark.asyncio
 async def test_the_page_can_release_one(client, frame, photo_dir):
     path = str(photo_dir / "2024" / "exif.jpg")
     frame.current = [frame.library.by_path(path)]

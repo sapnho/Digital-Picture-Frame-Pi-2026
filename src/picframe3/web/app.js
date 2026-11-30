@@ -611,7 +611,9 @@ function showCameBack(n) {
     note.textContent = n
       ? `${n} removed picture${n === 1 ? " is" : "s are"} on the disk again. `
         + "They are held out of the slideshow until you say otherwise — "
-        + "a folder that syncs both ways is the usual reason."
+        + "a folder that syncs both ways is the usual reason. "
+        + (n === 1 ? "It is" : "They are") + " at the top of the list, "
+        + "where Stop holding it out lets one back in."
       : "";
   }
 }

@@ -824,13 +824,29 @@ class HttpServer:
             log = self.app.removals
             if log is None:
                 return []
-            entries = log.entries(include_restored=include_restored,
-                                  include_purged=include_purged, newest_first=True)
-            # Which of these are still being held out, and which have turned up
-            # on the disk again.  One query for the page rather than one per
-            # row: the holds table is small, and the page draws two hundred.
+            # Which are still being held out, and which have turned up on the
+            # disk again.  One query for the page rather than one per row: the
+            # holds table is small, and the page draws two hundred.
             holds = ({h["stored_as"]: h for h in self.app.library.holds()}
                      if self.app.library is not None else {})
+
+            def came_back(entry) -> bool:
+                hold = holds.get(entry.get("stored_as") or "")
+                return bool(hold and (hold.get("seen_count") or 0))
+
+            # A picture that has turned up again is listed whatever the two
+            # filters say, and first.  It is the one row that asks for a
+            # decision, and the note at the top counts it: the four on
+            # Wolfgang's frame had been deleted for good, so the note counted
+            # rows the page then hid (30 Nov 2026).
+            entries = [
+                e for e in log.entries(include_restored=True, include_purged=True,
+                                       newest_first=True)
+                if came_back(e)
+                or ((include_restored or not e.get("restored_at"))
+                    and (include_purged or not e.get("purged_at")))
+            ]
+            entries.sort(key=lambda e: not came_back(e))     # stable: newest first within
             return [_removal(e, log.folder, holds.get(e.get("stored_as") or ""))
                     for e in entries[:limit]]
 
