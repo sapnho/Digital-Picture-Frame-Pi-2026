@@ -56,6 +56,16 @@ $("#rescan").onclick = () => send("rescan");
 /* The frame has no desktop and so no screenshot tool; it reads its own
    framebuffer back instead. Useful when something looks wrong on the wall. */
 let liveUrl = null;
+/* The preview box takes the shape of whatever is in it -- the thumbnail or a
+   live screenshot -- and an upright picture gets the smaller portrait size. */
+$("#preview").addEventListener("load", (e) => {
+  const { naturalWidth: w, naturalHeight: h } = e.target;
+  if (!w || !h) return;
+  const stage = e.target.closest(".stage");
+  stage.style.setProperty("--ar", (w / h).toFixed(4));
+  stage.classList.toggle("is-portrait", h > w);
+});
+
 $("#shot").onclick = async () => {
   const button = $("#shot");
   if (liveUrl) return showThumbnail();
@@ -141,6 +151,9 @@ function render(next) {
     $("#preview").hidden = true;
     $("#preview-empty").hidden = false;
     currentId = null;
+    const stage = $("#preview").closest(".stage");
+    stage.style.removeProperty("--ar");
+    stage.classList.remove("is-portrait");
   }
 
   $("#title").textContent = cur.title || cur.basename || "—";

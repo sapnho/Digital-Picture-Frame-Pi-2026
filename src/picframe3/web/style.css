@@ -195,17 +195,30 @@ main { padding: clamp(16px, 4vw, 32px); max-width: 1280px; margin: 0 auto; }
 
 /* ---- now playing ---- */
 .stage {
+  /* The picture's own width / height, set by app.js when it loads, so the box
+     hugs the picture instead of padding it out to 16:9 with dark bars. */
+  --ar: 1.7778;
   position: relative;
   background: var(--stage-bg);
   border: 1px solid var(--line);
   overflow: hidden;
-  aspect-ratio: 16 / 9;
-  /* No taller than 60 % of the window: at full width on a laptop the bottom of
-     the picture ran off the screen, which looked like a crop and pushed the
-     controls out of sight (issue #3). */
-  width: min(100%, calc(60vh * 16 / 9));
-  margin-inline: auto;
+  aspect-ratio: var(--ar);
+  /* A preview, not the picture itself: half the size it used to be.  A
+     landscape picture is at most half the column wide and never taller than a
+     16:9 one at that width (28.125 % = 50 % x 9/16) or 30 % of the window --
+     the old cap of 60 % (issue #3), halved. */
+  width: min(50%, calc(28.125% * var(--ar)), calc(30vh * var(--ar)));
   display: grid; place-items: center;
+}
+/* Upright pictures are smaller again: 80 % of a landscape picture's height, so
+   a portrait does not tower over the caption and the buttons. */
+.stage.is-portrait {
+  width: min(calc(22.5% * var(--ar)), calc(24vh * var(--ar)));
+}
+@media (max-width: 620px) {
+  /* On a phone half the column is a stamp: twice the size there. */
+  .stage { width: min(100%, calc(56.25% * var(--ar)), calc(60vh * var(--ar))); }
+  .stage.is-portrait { width: min(calc(45% * var(--ar)), calc(48vh * var(--ar))); }
 }
 /* Pinned to the box. As a grid item its 100 % height never took effect, so a
    square or upright picture grew to the full width and the box cut it off --
