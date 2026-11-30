@@ -493,3 +493,80 @@ def test_the_mat_tolerance_is_the_share_of_the_screen_left_empty():
     """The worked example from issue #1: 3:2 on 16:9 leaves 15.6 % empty."""
     assert mat.should_mat((1500, 1000), (1920, 1080), 0.15) is True
     assert mat.should_mat((1500, 1000), (1920, 1080), 0.16) is False
+
+
+# -- where the light on the mat comes from (Peter Dewdney's mail, 3.17.0) ----
+
+def _lit(style: str, light: str | None):
+    """A white print on a flat grey board, so every shade is the mat's doing."""
+    kwargs = {} if light is None else {"light": light}
+    out = mat.apply([_photo(900, 1200, (255, 255, 255))], (1920, 1080),
+                    mat.MatStyle(style=style, texture=False,
+                                 outer_color=(100, 100, 100), inner_color=(60, 60, 60),
+                                 **kwargs))
+    grey = out.convert("L")
+    xs = [x for x in range(grey.width) if grey.getpixel((x, grey.height // 2)) > 150]
+    ys = [y for y in range(grey.height) if grey.getpixel((grey.width // 2, y)) > 150]
+    box = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+    return grey, box
+
+
+def _edges(grey, box, inset=3):
+    """Brightness just inside each edge of the print: top, left, right, bottom."""
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    return (grey.getpixel((cx, y0 + inset)), grey.getpixel((x0 + inset, cy)),
+            grey.getpixel((x1 - 1 - inset, cy)), grey.getpixel((cx, y1 - 1 - inset)))
+
+
+def test_by_default_the_light_comes_from_the_top_left():
+    """The mat shades the print along the top and left edges only, the way a
+    framed print by a window looks -- not a grey ring on all four sides."""
+    assert mat.MatStyle().light == "top_left"
+    grey, box = _lit("single", None)
+    top, left, right, bottom = _edges(grey, box)
+    centre = grey.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+    assert top < centre - 30 and left < centre - 30, "no shadow on the lit side"
+    assert right >= centre - 3 and bottom >= centre - 3, "shadow on the far side"
+
+
+def test_even_keeps_the_old_shadow_on_all_four_edges():
+    grey, box = _lit("single", "even")
+    centre = grey.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+    edges = _edges(grey, box)
+    assert all(e < centre - 30 for e in edges)
+    assert max(edges) - min(edges) <= 3, "even should be the same on every side"
+
+
+def test_the_cut_edges_are_dark_at_the_top_left_and_bright_at_the_bottom_right():
+    grey, box = _lit("single_bevel", "top_left")
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    top, bottom = grey.getpixel((cx, y0 - 4)), grey.getpixel((cx, y1 + 3))
+    left, right = grey.getpixel((x0 - 4, cy)), grey.getpixel((x1 + 3, cy))
+    assert bottom > top and right > left
+
+    grey, box = _lit("single_bevel", "even")
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) // 2
+    assert grey.getpixel((cx, y0 - 4)) > grey.getpixel((cx, y1 + 3)), \
+        "even must stay exactly the look it was"
+
+
+def test_an_unknown_light_is_taken_as_top_left():
+    assert list(_lit("single_bevel", "sideways")[0].getdata()) == \
+        list(_lit("single_bevel", "top_left")[0].getdata())
+
+
+def test_the_light_is_a_setting_with_two_choices():
+    from picframe3 import uischema
+    from picframe3.config import Config
+
+    config = Config()
+    assert config.viewer.mat_light == "top_left"
+    config.set("viewer.mat_light", "Even")
+    assert config.viewer.mat_light == "even"
+    with pytest.raises(ValueError):
+        config.set("viewer.mat_light", "sideways")
+    names = [o["name"] for o in uischema._options()["mat-light"]]
+    assert names == list(mat.LIGHTS) == uischema.CHOICES["viewer.mat_light"]

@@ -79,6 +79,7 @@ How a picture is composed on screen, and what is written over it.
 | `mat_inner_texture` | boolean | `False` | Usually off: smooth card against the textured board. |
 | `mat_auto_inner_color` | boolean | `True` | Off makes the inner mat a darker shade of the outer instead of its own colour from the photograph. |
 | `mat_bevel_width` | integer | `5` | The chamfered cut of the opening, in pixels at 1080p, for the `*_bevel` styles. |
+| `mat_light` | string | `'top_left'` | **From the top left** is a framed print on a wall by a window: the mat shades the photograph along its top and left edges, and the cut edges of the opening are dark at the top left and bright at the bottom right. **Even all round** puts the same soft shadow on all four edges of the photograph, the look before 3.17.0. The float styles sit on the board and have no shadow inside the opening either way. |
 | `font` | str | None | `None` | Path to a .ttf. Empty finds DejaVu, Noto or Liberation. |
 | `show_text` | list of strings | `['title', 'caption', 'date', 'location']` | What is written over the picture, in the order it is written. |
 | `text_size` | integer | `34` | Caption type size, in pixels at 1080p. |

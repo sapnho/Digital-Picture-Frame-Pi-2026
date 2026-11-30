@@ -106,6 +106,7 @@ NOTES = {
     "viewer.mat_inner_texture": "Usually off: smooth card against the textured board.",
     "viewer.mat_auto_inner_color": "Off makes the inner mat a darker shade of the outer instead of its own colour from the photograph.",
     "viewer.mat_bevel_width": "The chamfered cut of the opening, in pixels at 1080p, for the `*_bevel` styles.",
+    "viewer.mat_light": "**From the top left** is a framed print on a wall by a window: the mat shades the photograph along its top and left edges, and the cut edges of the opening are dark at the top left and bright at the bottom right. **Even all round** puts the same soft shadow on all four edges of the photograph, the look before 3.17.0. The float styles sit on the board and have no shadow inside the opening either way.",
     "viewer.font": "Path to a .ttf. Empty finds DejaVu, Noto or Liberation.",
     "viewer.show_text": "What is written over the picture, in the order it is written.",
     "viewer.text_separator": "Written between the caption elements.",
@@ -227,6 +228,7 @@ LABELS = {
     "fit_choices": "What “auto” may do with a mismatched picture",
     "fit_close": "What “auto” does with a nearly matching picture",
     "mat_style": "Mat styles",
+    "mat_light": "Light on the mat",
     "show_text": "Caption elements",
     "text_separator": "Between caption elements",
     "clock_offset_pct": "Clock offset from the corner (%)",
@@ -507,6 +509,7 @@ CHOICES: dict[str, list[str]] = {
     "viewer.clock_position": ["TL", "TC", "TR", "BL", "BC", "BR"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "sync.folder_type": ["sendreceive", "receiveonly", "sendonly"],
+    "viewer.mat_light": ["top_left", "even"],
 }
 
 #: Controls that need a list of options built at runtime.
@@ -516,6 +519,7 @@ DYNAMIC: dict[str, str] = {
     "slideshow.order": "order",
     "viewer.fit_choices": "fits",
     "viewer.mat_style": "mat-styles",
+    "viewer.mat_light": "mat-light",
     "viewer.show_text": "caption-fields",
     "viewer.text_separator": "separator",
     "geo.detail": "geo-detail",
@@ -597,7 +601,7 @@ def _options() -> dict[str, list[dict[str, str]]]:
     from .gfx.overlays import CAPTION_FIELDS
     from .library.playlist import ORDER_MODES
     from .media.geocode import DETAIL_LABELS, NOMINATIM_KEYS
-    from .media.mat import STYLE_LABELS, STYLES
+    from .media.mat import LIGHT_LABELS, LIGHTS, STYLE_LABELS, STYLES
     from .media.prepare import AUTO_FITS
 
     def pairs(items):
@@ -625,6 +629,7 @@ def _options() -> dict[str, list[dict[str, str]]]:
         "order": pairs((n, order_labels.get(n, n)) for n in ORDER_MODES),
         "fits": pairs((n, fit_labels[n]) for n in AUTO_FITS),
         "mat-styles": pairs((n, STYLE_LABELS.get(n, n)) for n in STYLES),
+        "mat-light": pairs((n, LIGHT_LABELS[n]) for n in LIGHTS),
         "caption-fields": pairs(CAPTION_FIELDS),
         "geo-detail": pairs(DETAIL_LABELS.items()),
         "separator": pairs([("  ·  ", "Dot  ·"), (" – ", "Dash  –"),
@@ -900,7 +905,7 @@ JOBS = [
      "section": "viewer", "state": _state_framing,
      "fields": ["viewer.fit", "viewer.fit_choices", "viewer.fit_close", "viewer.mat_style",
                 "viewer.mat_outer_border", "viewer.mat_outer_color",
-                "viewer.mat_texture"]},
+                "viewer.mat_texture", "viewer.mat_light"]},
     {"name": "captions", "kicker": "Captions", "title": "What is written over the picture",
      "section": "viewer", "state": _state_captions,
      "fields": ["viewer.show_text", "viewer.text_size", "viewer.text_seconds",

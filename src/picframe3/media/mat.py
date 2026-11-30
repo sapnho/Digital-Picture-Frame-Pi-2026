@@ -73,6 +73,19 @@ ALIASES = {
 
 RGB = tuple[int, int, int]
 
+#: Where the light on the mat comes from.  ``top_left`` is a framed print on a
+#: wall with the window up and to the left: the mat shades the print along its
+#: top and left edges only, and the cut edges are dark at the top left and
+#: bright at the bottom right.  ``even`` is the look before 3.17.0, a shadow of
+#: equal depth on all four sides -- which no single lamp makes, and which
+#: owners coming from picframe read as a grey ring round every photograph.
+LIGHTS = ("top_left", "even")
+
+LIGHT_LABELS = {
+    "top_left": "From the top left, like a framed print on a wall",
+    "even": "Even all round, a soft shadow on every edge",
+}
+
 
 @dataclass
 class MatStyle:
@@ -91,6 +104,8 @@ class MatStyle:
     auto_inner_color: bool = True
     shadow: bool = True
     bevel_width: int = 5
+    #: One of ``LIGHTS``; anything else is taken as ``top_left``.
+    light: str = "top_left"
     #: Mat only when the image and the screen disagree about shape by more
     #: than this (0 = always mat, 1 = never, -1 = always).
     tolerance: float = 0.01
@@ -280,40 +295,69 @@ def _drop_shadow(canvas: Image.Image, box: tuple[int, int, int, int],
     canvas.paste(shadow, (x0 - pad, y0 - pad + offset), layer)
 
 
+#: Brightness of the four cut faces (top, left, right, bottom).  A chamfered
+#: opening slopes down towards the print, so with the light up and to the left
+#: the top and left faces turn away from it and the bottom and right ones catch
+#: it.  The ``even`` numbers are the shading picframe3 had before 3.17.0, kept
+#: as they were for anyone who prefers that look; read as light, they belong to
+#: a raised edge rather than a cut one.
+_BEVEL_SHADES = {
+    "top_left": (0.74, 0.86, 1.12, 1.22),
+    "even": (1.22, 1.12, 0.86, 0.74),
+}
+
+
 def _bevel(canvas: Image.Image, box: tuple[int, int, int, int], width: int,
-           color: RGB) -> None:
+           color: RGB, light: str = "top_left") -> None:
     """A chamfered mat opening: the cut edge of the board, catching the light.
 
     Drawn as four shaded trapezoids rather than a stretched nine-patch, so the
     angle stays correct at any size and the colour always belongs to the mat it
-    is cut from.  Light is assumed to come from the top left, as it does in
-    every real room with a window.
+    is cut from.
     """
     if width <= 0:
         return
     x0, y0, x1, y1 = box
+    top, left, right, bottom = _BEVEL_SHADES.get(light, _BEVEL_SHADES["top_left"])
     draw = ImageDraw.Draw(canvas)
     faces = (
-        ([(x0, y0), (x1, y0), (x1 - width, y0 + width), (x0 + width, y0 + width)], 1.22),
-        ([(x0, y0), (x0 + width, y0 + width), (x0 + width, y1 - width), (x0, y1)], 1.12),
-        ([(x1, y0), (x1, y1), (x1 - width, y1 - width), (x1 - width, y0 + width)], 0.86),
-        ([(x0, y1), (x0 + width, y1 - width), (x1 - width, y1 - width), (x1, y1)], 0.74),
+        ([(x0, y0), (x1, y0), (x1 - width, y0 + width), (x0 + width, y0 + width)], top),
+        ([(x0, y0), (x0 + width, y0 + width), (x0 + width, y1 - width), (x0, y1)], left),
+        ([(x1, y0), (x1, y1), (x1 - width, y1 - width), (x1 - width, y0 + width)], right),
+        ([(x0, y1), (x0 + width, y1 - width), (x1 - width, y1 - width), (x1, y1)], bottom),
     )
     for points, factor in faces:
         draw.polygon(points, fill=_scale(color, factor))
 
 
 def _inner_shadow(canvas: Image.Image, box: tuple[int, int, int, int],
-                  radius: int = 6, opacity: int = 90) -> None:
-    """The shadow the mat casts onto the print just inside the opening."""
+                  radius: int = 6, opacity: int = 90, light: str = "top_left") -> None:
+    """The shadow the mat casts onto the print just inside the opening.
+
+    With the light from the top left only the top and left edges of the board
+    stand between the lamp and the print, so only they cast a shadow onto it;
+    the bottom and right edges of the photograph stay clean.  ``even`` darkens
+    all four edges alike.
+    """
     x0, y0, x1, y1 = box
     if x1 - x0 < 4 or y1 - y0 < 4:
         return
-    mask = Image.new("L", (x1 - x0, y1 - y0), opacity)
-    inset = max(2, radius * 2)
-    ImageDraw.Draw(mask).rectangle([inset, inset, mask.width - inset, mask.height - inset],
-                                   fill=0)
-    mask = mask.filter(ImageFilter.GaussianBlur(radius))
+    depth = max(2, radius * 2)
+    if light == "even":
+        mask = Image.new("L", (x1 - x0, y1 - y0), opacity)
+        ImageDraw.Draw(mask).rectangle(
+            [depth, depth, mask.width - depth, mask.height - depth], fill=0)
+        mask = mask.filter(ImageFilter.GaussianBlur(radius))
+    else:
+        # Drawn on a larger sheet and cropped, so the blur fades the band out
+        # at the bottom and right instead of running into the edge of the mask
+        # and leaving a faint line there.
+        pad = radius * 3
+        mask = Image.new("L", (x1 - x0 + 2 * pad, y1 - y0 + 2 * pad), opacity)
+        ImageDraw.Draw(mask).rectangle(
+            [pad + depth, pad + depth, mask.width, mask.height], fill=0)
+        mask = mask.filter(ImageFilter.GaussianBlur(radius)).crop(
+            (pad, pad, pad + x1 - x0, pad + y1 - y0))
     canvas.paste(Image.new("RGB", mask.size, (0, 0, 0)), (x0, y0), mask)
 
 
@@ -361,6 +405,7 @@ def apply(
     sw, sh = screen_size
     rng = random.Random(seed or "picframe3")
     chosen = style.resolved_style(rng)
+    light = style.light if style.light in LIGHTS else "top_left"
 
     outer = style.outer_color
     inner = style.inner_color
@@ -438,7 +483,7 @@ def apply(
             ImageDraw.Draw(mask).rectangle(list(core_box), fill=255)
             canvas.paste(inner_board, (0, 0), mask)
             if bevel:
-                _bevel(canvas, core_box, bevel, inner)
+                _bevel(canvas, core_box, bevel, inner, light)
             if wrap:
                 sheen = _highlight((core_box[2] - core_box[0], core_box[3] - core_box[1]))
                 canvas.paste(Image.new("RGB", sheen.size, (255, 255, 255)),
@@ -447,11 +492,11 @@ def apply(
         if bevel:
             outer_box = (photo_box[0] - bevel, photo_box[1] - bevel,
                          photo_box[2] + bevel, photo_box[3] + bevel)
-            _bevel(canvas, outer_box, bevel, inner if core else outer)
+            _bevel(canvas, outer_box, bevel, inner if core else outer, light)
 
         canvas.paste(img, pos)
         if not floating:
-            _inner_shadow(canvas, photo_box, radius=max(3, int(6 * unit)))
+            _inner_shadow(canvas, photo_box, radius=max(3, int(6 * unit)), light=light)
         _hairline(canvas, (photo_box[0] - 1, photo_box[1] - 1,
                            photo_box[2], photo_box[3]), inner)
 

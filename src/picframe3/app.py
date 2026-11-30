@@ -288,6 +288,7 @@ class PicFrame:
                 inner_texture=v.mat_inner_texture,
                 auto_inner_color=v.mat_auto_inner_color,
                 bevel_width=v.mat_bevel_width,
+                light=v.mat_light,
                 tolerance=v.mat_tolerance,
             ),
             portrait_pairs=self.pairs_fit(self.config.slideshow.portrait_pairs),
