@@ -233,3 +233,9 @@ def test_the_settings_page_shows_the_version():
     """The version used to be visible only after an SSH login (#15)."""
     assert 'id="frame-version"' in HTML
     assert '$("#frame-version").textContent = state.version' in JS
+
+
+def test_the_library_shows_whole_pictures_not_square_cuts():
+    """A library thumbnail is for finding a picture: it shows all of it."""
+    assert "object-fit: contain" in _block(".card img {")
+    assert "object-fit: contain" in _block(".removal .shot img {")

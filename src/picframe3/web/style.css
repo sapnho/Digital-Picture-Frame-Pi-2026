@@ -302,7 +302,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   position: relative; overflow: hidden; background: var(--stage-bg);
   cursor: pointer; aspect-ratio: 1; outline: 1px solid var(--line);
 }
-.card img { width: 100%; height: 100%; object-fit: cover; display: block;
+/* contain, not cover: the library is where you look for a picture, so it
+   shows the whole picture, the way the frame will, not a square cut of it. */
+.card img { width: 100%; height: 100%; object-fit: contain; display: block;
             transition: transform .35s ease, opacity .3s; opacity: 0; }
 .card img.ready { opacity: 1; }
 .card:hover img { transform: scale(1.04); }
@@ -332,7 +334,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   width: 96px; height: 96px; overflow: hidden;
   background: var(--stage-bg); display: block;
 }
-.removal .shot img { width: 100%; height: 100%; object-fit: cover;
+/* Whole pictures here too, as in the library: deciding whether to put one
+   back is easier when you can see all of it. */
+.removal .shot img { width: 100%; height: 100%; object-fit: contain;
                      display: block; opacity: 0; transition: opacity .3s; }
 .removal .shot img.ready { opacity: 1; }
 .removal .gone {
