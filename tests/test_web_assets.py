@@ -67,8 +67,14 @@ def test_no_rule_hardcodes_a_colour():
 
 
 def test_every_token_the_rules_use_is_defined():
+    """A typo in a var() falls back to nothing without a word.  Palette tokens
+    come from :root; a rule may also declare its own property for script to
+    set (the stage's `--ar`, the picture's shape), and that counts as defined
+    as long as the stylesheet declares it with a default."""
     used = set(re.findall(r"var\((--[a-z0-9-]+)", CSS))
-    assert used - LIGHT == set(), "used but never defined"
+    rules = CSS[CSS.index("* { box-sizing"):]
+    local = set(re.findall(r"(--[a-z0-9-]+)\s*:", rules))
+    assert used - LIGHT - local == set(), "used but never defined"
 
 
 @pytest.mark.parametrize("name", ["--bg", "--text", "--panel", "--line", "--accent",
