@@ -181,6 +181,10 @@ class MqttBridge:
 
     async def _publish_state(self, client, *, force: bool = False) -> None:
         state = self.app.state().as_dict()
+        # Whether there is a newer version is a note on the settings page and
+        # nothing more: the owner asked for no announcement, and anything in
+        # this payload is one Home Assistant template away from becoming one.
+        state.pop("update", None)
         payload = json.dumps(state, default=str)
         if force or payload != self._last_payload:
             self._last_payload = payload

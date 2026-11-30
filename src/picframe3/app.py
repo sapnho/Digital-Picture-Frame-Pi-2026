@@ -31,6 +31,7 @@ from .media.mat import MatStyle
 from .network import NetworkWatch
 from .settings import ConfigApplier
 from .slideshow import SlideshowController
+from .updates import UpdateCheck, mark_running
 
 _log = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ class PicFrame:
             disk_path=self._health_disk_path(),
             enabled=config.health.enabled,
         )
+        self.updates = UpdateCheck(enabled=config.updates.check)
         self.network = NetworkWatch(
             enabled=config.network.enabled,
             target=config.network.target,
@@ -264,6 +266,10 @@ class PicFrame:
             self.screen_size, self._prepare_options()
         )
         _log.info("picframe3 %s ready on %s", __version__, self.backend.describe())
+        # For the Update button's helper, which waits for exactly this before
+        # it calls an update a success (and puts the old version back if it
+        # never comes).
+        mark_running(__version__)
 
     def _prepare_options(self) -> PrepareOptions:
         v = self.config.viewer
@@ -1757,6 +1763,7 @@ class PicFrame:
             },
             health=self.health.snapshot(),
             network=self.network.snapshot(),
+            update=self.updates.snapshot(),
             version=__version__,
             uptime=round(now - self.started, 1),
             fps=round(self._fps, 2),

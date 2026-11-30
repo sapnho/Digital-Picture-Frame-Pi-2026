@@ -153,6 +153,9 @@ class ConfigApplier:
             level = str(self.frame.config.logging.level).upper()
             logging.getLogger().setLevel(getattr(logging, level, logging.INFO))
 
+    def _on_updates(self, key: str) -> None:
+        self.frame.updates.enabled = bool(self.frame.config.updates.check)
+
     def _on_health(self, key: str) -> None:
         frame = self.frame
         cfg = frame.config.health

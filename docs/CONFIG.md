@@ -239,6 +239,14 @@ Watching the frame’s own link to the house, and mending it when it breaks.
 | `cooldown` | number | `1800.0` | The safety catch: however bad it looks, never mend more than once in this window. *(advanced)* |
 | `settle` | number | `45.0` | After mending, wait this long before checking again — a link that has just come back needs a moment to finish coming back. *(advanced)* |
 
+## `updates`
+
+Whether the frame looks for a newer version of itself. A note beside the version on this page, nothing more.
+
+| key | type | default | |
+|---|---|---|---|
+| `check` | boolean | `True` | Once a day, compare this version with the one on GitHub and, when there is a newer one, say so at the foot of this page. No notification, nothing on the screen or in Home Assistant. Off means the frame never contacts GitHub. |
+
 ## `logging`
 
 Where log output goes.

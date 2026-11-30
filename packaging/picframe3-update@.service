@@ -1,0 +1,30 @@
+# Updates picframe3 for one user: the Update button on the settings page.
+#
+# The frame cannot update itself: the update restarts the frame's service, and
+# a process inside that service is stopped along with it, halfway through. So
+# the work happens here, in a unit of its own, which the frame's user may start
+# (65-picframe3-update.rules) and which runs as that same user -- the same
+# person who would otherwise type the update command over SSH.
+#
+# Installed by `picframe3 setup` as /etc/systemd/system/picframe3-update@.service.
+
+[Unit]
+Description=Update picframe3 for %i
+Documentation=https://github.com/sapnho/Digital-Picture-Frame-Pi-2026
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+Group=%i
+# "~" is the home directory of User=, as in picframe3@.service.
+WorkingDirectory=~
+# Downloads, pip and apt on a Pi over a slow line, up to ten minutes for the
+# new version to come up, and the same again for the old one if it has to go
+# back. Long, but finite: a wedged package manager must not leave the page
+# saying "Updating…" for ever. When it runs out, the helper puts the old
+# version back before it goes.
+TimeoutStartSec=3600
+ExecStart=/usr/local/lib/picframe3/update-helper %i
+RemainAfterExit=no

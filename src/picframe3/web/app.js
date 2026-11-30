@@ -188,7 +188,7 @@ function render(next) {
   // No systemd, no power-off: a button that could only ever report a failure
   // is worse than no button.
   $("#shutdown").hidden = state.can_shutdown === false;
-  $("#frame-version").textContent = state.version ? `picframe3 ${state.version}` : "";
+  renderUpdate();
 
   const filters = state.filters || {};
   if (filterHasLanded(filters)) {
@@ -1583,6 +1583,141 @@ async function waitForTheFrame(attempt = 0) {
   $("#saved").textContent = `Restarting the frame… (${(attempt + 1) * 2}s)`;
   waitForTheFrame(attempt + 1);
 }
+
+/* ------------------------------------------------------------------ updates
+   A quiet note beside the version, and nothing anywhere else: the frame looks
+   on GitHub once a day, and says here when there is something newer. The
+   Update button starts a helper outside the frame that keeps a copy of this
+   version and puts it back if the new one does not start. */
+let pageVersion = null;
+let updateCheckSaid = "";
+
+function updateDate(sec) {
+  if (!sec) return "";
+  return new Date(sec * 1000).toLocaleString([], {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function renderUpdate() {
+  const u = state.update || {};
+  const job = u.job || {};
+  const version = state.version || "";
+
+  /* The frame came back on a new version: this page is the old one, so load
+     the new one rather than run old buttons against a new frame. */
+  if (version) {
+    if (pageVersion && version !== pageVersion) { location.reload(); return; }
+    pageVersion = pageVersion || version;
+  }
+
+  $("#frame-version").textContent = state.version ? `picframe3 ${state.version}` : "";
+  $("#update-check").hidden = !(version && u.enabled);
+  $("#update-check-said").textContent = u.enabled ? updateCheckSaid : "";
+
+  const parts = [];
+  let install = false, command = false, log = false;
+  const running = job.state === "running";
+  if (running) {
+    parts.push(`Updating… ${job.message || "Working on it"}.`,
+      "The frame keeps showing pictures, then restarts once. " +
+      "This page reloads by itself when it is back.");
+  }
+  if (u.available && !running) {
+    parts.push(`picframe3 ${u.latest} is available. This frame has ${u.current}.`);
+    if (u.can_install) install = true; else command = true;
+  }
+  if (job.state === "failed" && !running) {
+    parts.push(`The last update did not work. ${job.message}`);
+    log = true;
+  } else if (job.state === "done" && job.from && job.to &&
+             job.from !== job.to && job.to === u.current) {
+    parts.push(`Updated from ${job.from} to ${job.to} on ${updateDate(job.updated)}.`);
+    log = true;
+  }
+
+  const note = $("#update-note");
+  note.hidden = parts.length === 0;
+  $("#update-text").textContent = parts.join(" ");
+  const button = $("#update-install");
+  /* Pressed: stays "Starting the update…" until the helper says it is
+     running (or a minute has passed), so it cannot be pressed twice. */
+  if (button.dataset.busy && (running || Date.now() - Number(button.dataset.busy) > 60000)) {
+    delete button.dataset.busy;
+  }
+  button.hidden = !install && !button.dataset.busy;
+  if (install && !button.dataset.busy) {
+    button.disabled = false;
+    button.textContent = `Update to ${u.latest}`;
+  }
+  $("#update-how").hidden = !command;
+  const pre = $("#update-command");
+  pre.hidden = !command;
+  pre.textContent = command ? u.command || "" : "";
+  $("#update-log").hidden = !log;
+  if (!log) $("#update-log-text").hidden = true;
+}
+
+async function lookForUpdate() {
+  updateCheckSaid = "looking…";
+  renderUpdate();
+  try {
+    const res = await fetch("/api/update/check", { method: "POST" });
+    const u = await res.json();
+    state.update = u;
+    updateCheckSaid = u.error ? `could not look: ${u.error}`
+      : u.available ? "" : "this is the newest version";
+  } catch (err) {
+    updateCheckSaid = "could not look just now";
+  }
+  renderUpdate();
+}
+
+async function installUpdate() {
+  const u = state.update || {};
+  const unsaved = state && state.unsaved_changes;
+  if (!confirm(
+    `Update the frame to picframe3 ${u.latest}?\n\n` +
+    (unsaved ? "Your unsaved settings are saved first. " : "") +
+    "It takes a few minutes. The frame keeps showing pictures, then restarts " +
+    "once. If the new version does not start properly, the frame goes back " +
+    "to this one by itself."
+  )) return;
+  const button = $("#update-install");
+  button.dataset.busy = String(Date.now());
+  button.disabled = true;
+  button.textContent = "Starting the update…";
+  try {
+    const res = await fetch("/api/update/install?save=true", { method: "POST" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      $("#update-text").textContent =
+        body.detail || "The update could not be started.";
+      delete button.dataset.busy;
+      button.disabled = false;
+      button.textContent = `Update to ${u.latest}`;
+      return;
+    }
+  } catch (err) {
+    /* the frame may already be on its way down */
+  }
+}
+
+async function showUpdateLog() {
+  const pre = $("#update-log-text");
+  if (!pre.hidden) { pre.hidden = true; return; }
+  try {
+    const res = await fetch("/api/update/log", { cache: "no-store" });
+    const body = await res.json();
+    pre.textContent = body.log || "There is no log of the last update.";
+  } catch (err) {
+    pre.textContent = "The log could not be read just now.";
+  }
+  pre.hidden = false;
+}
+
+$("#update-check").onclick = () => lookForUpdate();
+$("#update-install").onclick = () => installUpdate();
+$("#update-log").onclick = () => showUpdateLog();
 
 /* ----------------------------------------------------------------- shutdown
    Not a restart with nothing after it: the Pi powers off and only the power

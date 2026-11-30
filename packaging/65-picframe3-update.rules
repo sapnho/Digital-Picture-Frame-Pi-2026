@@ -1,0 +1,24 @@
+// Lets the picture frame start its own update -- and nothing else.
+//
+// The Update button on the settings page starts picframe3-update@<user>, a
+// fixed oneshot unit that runs the installer as the frame's own user and
+// puts the old version back if the new one does not start. The frame's unit
+// runs with NoNewPrivileges=yes, so it has no other way to start anything;
+// this rule names exactly one unit for exactly one user. No other unit, no
+// other user, no stopping or editing anything.
+//
+// Installed by 'picframe3 setup' as
+// /etc/polkit-1/rules.d/65-picframe3-update.rules with @USER@ replaced.
+polkit.addRule(function (action, subject) {
+    if (subject.user !== "@USER@") {
+        return undefined;
+    }
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return undefined;
+    }
+    if (action.lookup("unit") === "picframe3-update@@USER@.service" &&
+        action.lookup("verb") === "start") {
+        return polkit.Result.YES;
+    }
+    return undefined;
+});

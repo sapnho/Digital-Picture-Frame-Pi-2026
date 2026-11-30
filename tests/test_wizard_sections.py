@@ -98,7 +98,8 @@ def test_setup_leaves_rules_alone_that_are_there(tmp_path, monkeypatch, _no_rule
 def test_the_installer_path_writes_both_rules(tmp_path, monkeypatch, _no_rules_written):
     """install.sh runs `setup --yes`; that path never wrote them (issue #7)."""
     for name in ("fix_groups", "tidy_boot", "install_udev_rules",
-                 "install_sync_support", "install_date_languages"):
+                 "install_sync_support", "install_update_support",
+                 "install_date_languages"):
         monkeypatch.setattr(wizard, name, lambda *a, **k: True)
     monkeypatch.setattr(wizard.shutil, "which", lambda name: None)   # no systemd here
 

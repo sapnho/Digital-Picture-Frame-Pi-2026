@@ -369,6 +369,17 @@ class NetworkConfig:
 
 
 @dataclass
+class UpdatesConfig:
+    """Whether the frame looks for a newer version of itself."""
+
+    #: Once a day, read the version number of the code on GitHub and, when it
+    #: is newer, say so on the settings page beside the version.  Nothing
+    #: else: no notification, nothing on the screen, nothing in Home
+    #: Assistant.  Off means the frame never contacts GitHub.
+    check: bool = True
+
+
+@dataclass
 class LoggingConfig:
     level: str = "INFO"
     file: str = ""
@@ -389,6 +400,7 @@ class Config:
     power: PowerConfig = field(default_factory=PowerConfig)
     health: HealthConfig = field(default_factory=HealthConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
+    updates: UpdatesConfig = field(default_factory=UpdatesConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
 
     #: Where this config was loaded from, for ``save()``.

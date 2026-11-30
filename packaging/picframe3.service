@@ -41,6 +41,11 @@ Environment=MESA_LOADER_DRIVER_OVERRIDE=
 # right for a home outside /home too -- an LDAP account, /var/lib/frame, a
 # second disk. /home/%i was a guess that fails silently on those.
 WorkingDirectory=~
+# Before every start: if an update from the settings page was cut off (a power
+# cut, a reboot) with nobody left to clean up, put the previous version back so
+# the frame starts on something whole. Does nothing otherwise. The "-" keeps a
+# missing helper from stopping the frame.
+ExecStartPre=-/usr/local/lib/picframe3/update-helper --recover %i
 ExecStart=@EXEC@ run
 # No ExecReload: nothing in picframe3 handles SIGHUP (the process installs
 # SIGINT and SIGTERM only), so `systemctl reload` would have reported success

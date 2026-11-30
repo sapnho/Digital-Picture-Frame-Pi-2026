@@ -243,7 +243,22 @@
       </nav>
       <!-- Which picframe3 this is: the first thing to know before updating,
            and the first thing asked in an issue. -->
-      <p id="frame-version" class="frame-version"></p>
+      <p class="frame-version"><span id="frame-version"></span><button
+         id="update-check" class="linkish" type="button" hidden>Look for an update</button>
+        <span id="update-check-said"></span></p>
+      <!-- Whether there is a newer picframe3, and how the last update went.
+           A quiet note here and nowhere else: no pop-up, nothing on the
+           frame's screen, nothing in Home Assistant. -->
+      <div id="update-note" class="update-note" hidden>
+        <p id="update-text"></p>
+        <p id="update-how" class="muted" hidden>Run this on the frame over SSH:</p>
+        <pre id="update-command" class="update-command" hidden></pre>
+        <div class="update-actions">
+          <button id="update-install" class="btn" type="button" hidden>Update now</button>
+          <button id="update-log" class="linkish" type="button" hidden>What happened?</button>
+        </div>
+        <pre id="update-log-text" class="update-log" hidden></pre>
+      </div>
     </div>
 
     <div id="settings-all" hidden>

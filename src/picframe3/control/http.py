@@ -652,6 +652,39 @@ class HttpServer:
             self.app.bus.submit(Command(Action.SHUTDOWN, source="http"))
             return {"ok": True, "saved": saved}
 
+        # -- updates ---------------------------------------------------
+        # The frame looks once a day by itself; these are the "look now"
+        # link and the Update button beside the version on the settings page.
+        @api.post("/api/update/check", dependencies=guard)
+        async def update_check():
+            return await _in_thread(self.app.updates.check_now)
+
+        @api.post("/api/update/install", dependencies=guard)
+        async def update_install(save: bool = Query(True)):
+            """Start the update and return at once; the page follows along.
+
+            The update restarts the frame, so unsaved settings are saved first
+            for the same reason a restart saves them.
+            """
+            from ..updates import UpdateError
+
+            saved = False
+            if save and self.app.state().unsaved_changes:
+                self.app.save_config()
+                saved = True
+            try:
+                await _in_thread(self.app.updates.install)
+            except UpdateError as exc:
+                raise HTTPException(503, str(exc)) from exc
+            return {"ok": True, "saved": saved}
+
+        @api.get("/api/update/log", dependencies=guard)
+        async def update_log():
+            """The end of the last update's log, for "what happened?"."""
+            from ..updates import read_log_tail
+
+            return {"log": await _in_thread(read_log_tail, 60)}
+
         # -- syncthing -------------------------------------------------
         # Syncthing is another program with its own web interface, and this is
         # not an attempt to reimplement it: it is the four things somebody

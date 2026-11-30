@@ -329,6 +329,26 @@ curl -fsSL https://raw.githubusercontent.com/sapnho/Digital-Picture-Frame-Pi-202
 sudo systemctl restart picframe3@pi
 ```
 
+**From the settings page (3.18.0 and later).** Once a day the frame compares
+its version with the one on GitHub. When there is a newer one, a short note
+appears at the foot of the Settings page, next to the version. That is all:
+no notification, nothing on the frame's screen and nothing in Home Assistant.
+*Look for an update* beside the version checks right away, and
+`updates.check: false` stops the frame from contacting GitHub at all.
+
+Next to the note is an **Update** button. It runs the same installer as the
+command above, so you don't need SSH. Before it starts, it keeps a copy of the
+version you have. It then waits for the new version to start and keep
+running. If that doesn't happen, it puts the copy back and starts the old
+version again. The note tells you how it went, and *What happened?* shows the
+installer's output.
+
+The button appears after you have updated to 3.18.0 once with the command
+above, because that update installs the permission the button needs. It
+also needs `sudo` without a password, which is how Raspberry Pi OS sets up
+the first user. On a frame where `sudo` asks for a password, the update stops
+before it changes anything, and the note says to run the command over SSH.
+
 An update will not change the version of Pillow, FastAPI or numpy your frame
 runs on across a major release: every dependency in `pyproject.toml` has an
 upper bound, so patch and minor releases (where the security fixes are) arrive

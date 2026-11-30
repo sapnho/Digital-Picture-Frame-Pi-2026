@@ -39,6 +39,7 @@ SECTION_PROSE = {
     "power": "When the screen is on, off, or dimmed.",
     "health": "What the frame reports about the Pi it runs on \u2014 temperature, load, memory, free space and the power supply.",
     "network": "Watching the frame\u2019s own link to the house, and mending it when it breaks.",
+    "updates": "Whether the frame looks for a newer version of itself. A note beside the version on this page, nothing more.",
     "logging": "Where log output goes.",
 }
 
@@ -55,6 +56,7 @@ SECTION_LABELS = {
     "power": "Screen on and off",
     "health": "Health and temperature",
     "network": "Network watchdog",
+    "updates": "Updates",
     "logging": "Logging",
 }
 
@@ -203,6 +205,7 @@ NOTES = {
     "health.enabled": "Measure the Pi’s temperature, load, memory and free space, and report them to Home Assistant and this page.",
     "health.interval": "Seconds between readings. Taken on a background thread, so it never interrupts a transition.",
     "health.disk_path": "Which disk the free-space reading is about. Empty means your first picture folder — the one that actually fills up.",
+    "updates.check": "Once a day, compare this version with the one on GitHub and, when there is a newer one, say so at the foot of this page. No notification, nothing on the screen or in Home Assistant. Off means the frame never contacts GitHub.",
     "logging.level": "DEBUG · INFO · WARNING · ERROR",
     "logging.file": "Empty logs to the journal only.",
     "logging.journald": "Log through systemd, so `journalctl -u picframe3@pi` works.",
@@ -271,6 +274,7 @@ LABELS = {
     "health.interval": "Seconds between readings",
     "health.disk_path": "Free space reported for",
     "health.enabled": "Report the Pi\u2019s health",
+    "updates.check": "Look for a newer version",
     "mqtt.publish_image": "Send the current picture",
     "mqtt.image_width": "Picture width sent (px)",
     "mqtt.image_quality": "Picture quality sent",
@@ -433,7 +437,7 @@ def redact(data: dict) -> dict:
 #: the config file and takes effect when the frame restarts, and the page says
 #: so rather than leaving the owner to wonder why nothing happened.
 LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "health", "network",
-                 "sync"}
+                 "sync", "updates"}
 LIVE_KEYS = {
     "display.brightness", "display.background",
     "library.subfolder", "logging.level",

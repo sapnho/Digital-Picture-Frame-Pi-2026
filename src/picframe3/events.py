@@ -160,6 +160,10 @@ class State:
     #: the power supply.  Empty when the reporting is switched off.
     health: dict[str, Any] = field(default_factory=dict)
     network: dict[str, Any] = field(default_factory=dict)
+    #: Whether there is a newer picframe3, and how the last update went.
+    #: Shown as a quiet note beside the version on the settings page and
+    #: nowhere else -- deliberately not announced over MQTT.
+    update: dict[str, Any] = field(default_factory=dict)
     version: str = ""
     uptime: float = 0.0
     fps: float = 0.0

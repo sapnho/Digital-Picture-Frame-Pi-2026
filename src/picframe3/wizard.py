@@ -44,6 +44,9 @@ SYNC_POLKIT_RULE = "/etc/polkit-1/rules.d/60-picframe3-syncthing.rules"
 SYNC_HELPER = "/usr/local/lib/picframe3/syncthing-helper"
 SYNC_ON_UNIT = "/etc/systemd/system/picframe3-syncthing-on@.service"
 SYNC_OFF_UNIT = "/etc/systemd/system/picframe3-syncthing-off@.service"
+UPDATE_POLKIT_RULE = "/etc/polkit-1/rules.d/65-picframe3-update.rules"
+UPDATE_HELPER = "/usr/local/lib/picframe3/update-helper"
+UPDATE_UNIT = "/etc/systemd/system/picframe3-update@.service"
 SAMBA_CONF = "/etc/samba/smb.conf"
 SAMBA_BEGIN = "# >>> picframe3 >>>"
 SAMBA_END = "# <<< picframe3 <<<"
@@ -900,6 +903,7 @@ def install_service(user: str, venv_bin: Path | None) -> bool:
     install_network_rule(user)
     install_power_rule(user)
     install_sync_support(user)
+    install_update_support(user)
     return True
 
 
@@ -1122,6 +1126,35 @@ def install_sync_support(user: str) -> bool:
                              SYNC_POLKIT_RULE):
             say(f"{YELLOW}   ! Could not write {SYNC_POLKIT_RULE}; Syncthing "
                 f"will have to be switched on from a terminal.{RESET}")
+            ok = False
+    return ok
+
+
+def install_update_support(user: str) -> bool:
+    """Install what the Update button on the settings page needs.
+
+    Three fixed files, the same shape as the Syncthing switch: the helper that
+    runs the installer with a safety net around it, the oneshot unit that runs
+    the helper as this user outside the frame's own service, and a polkit rule
+    that lets this user start exactly that unit.  Installed by every setup run
+    -- and the update path runs setup -- so a frame gets the button working
+    with its first update after this was added.  A failure is a note: the
+    frame still says when there is an update, and how to run it over SSH.
+    """
+    ok = True
+    if not write_as_root(packaged("update-helper.sh"), UPDATE_HELPER, mode="0755"):
+        say(f"{YELLOW}   ! Could not write {UPDATE_HELPER}{RESET}")
+        ok = False
+    if not write_as_root(packaged("picframe3-update@.service"), UPDATE_UNIT):
+        say(f"{YELLOW}   ! Could not write {UPDATE_UNIT}{RESET}")
+        ok = False
+    if shutil.which("systemctl"):
+        run_root(["systemctl", "daemon-reload"])
+    if os.path.isdir("/etc/polkit-1") or shutil.which("pkaction"):
+        if not write_as_root(_rule_for(user, "65-picframe3-update.rules"),
+                             UPDATE_POLKIT_RULE):
+            say(f"{YELLOW}   ! Could not write {UPDATE_POLKIT_RULE}; updates "
+                f"will have to be run over SSH.{RESET}")
             ok = False
     return ok
 
@@ -1411,6 +1444,7 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         install_network_rule(user)
         install_power_rule(user)
         install_sync_support(user)
+        install_update_support(user)
         install_date_languages(config)
         if shutil.which("systemctl") and Path("/run/systemd/system").exists():
             if write_service_unit(user, Path(venv_bin) if venv_bin else None):

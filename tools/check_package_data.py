@@ -32,6 +32,9 @@ REQUIRED = (
     "data/picframe3-syncthing-on@.service",
     "data/picframe3-syncthing-off@.service",
     "data/syncthing-helper.sh",
+    "data/65-picframe3-update.rules",      # the Update button
+    "data/picframe3-update@.service",
+    "data/update-helper.sh",
     "web/index.html",
     "web/app.js",
     "web/style.css",
