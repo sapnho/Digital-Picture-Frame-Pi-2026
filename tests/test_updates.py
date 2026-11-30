@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -363,7 +364,8 @@ def test_setup_installs_the_helper_unit_and_one_narrow_rule(monkeypatch):
     helper, mode = written[wizard.UPDATE_HELPER]
     assert mode == "0755" and helper.startswith("#!/usr/bin/env bash")
     unit, _ = written[wizard.UPDATE_UNIT]
-    assert "User=%i" in unit and "ExecStart=/usr/local/lib/picframe3/update-helper %i" in unit
+    assert "User=" not in unit, "runs as root, so it needs no password"
+    assert "ExecStart=/usr/local/lib/picframe3/update-helper %i" in unit
     rule, _ = written[wizard.UPDATE_POLKIT_RULE]
     assert '"picframe3-update@frame.service"' in rule
     assert 'action.lookup("verb") === "start"' in rule
@@ -382,29 +384,135 @@ def test_uninstall_takes_them_away_again():
     assert "UPDATE_POLKIT_RULE, UPDATE_UNIT, UPDATE_HELPER" in cli
 
 
+# -- the system files, in one list for setup and the helper -------------------------
+
+def test_the_helper_and_setup_fill_the_files_in_the_same_way(tmp_path):
+    from picframe3 import system_files, wizard
+
+    # A venv that exists, for the same reason as in the test of the recovery
+    # step below: otherwise setup falls back to a picframe3 on the PATH.
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "picframe3").write_text("#!/bin/sh\n")
+
+    for name in ("50-picframe3-network.rules", "55-picframe3-power.rules",
+                 "60-picframe3-syncthing.rules", "65-picframe3-update.rules"):
+        text = (PACKAGING / name).read_text()
+        assert system_files.render(name, text, "frame", "/x") == wizard._rule_for("frame", name)
+    unit = system_files.render("picframe3.service", (PACKAGING / "picframe3.service").read_text(),
+                               "frame", str(venv_bin / "picframe3"))
+    assert unit == wizard._service_unit("frame", venv_bin)
+
+
+def test_every_file_setup_writes_is_in_the_list():
+    from picframe3 import system_files, wizard
+
+    listed = {dest for _n, dest, *_ in system_files.FILES}
+    for path in (wizard.SERVICE_UNIT, wizard.UDEV_RULE, wizard.POLKIT_RULE,
+                 wizard.POWER_POLKIT_RULE, wizard.SYNC_POLKIT_RULE, wizard.SYNC_HELPER,
+                 wizard.SYNC_ON_UNIT, wizard.SYNC_OFF_UNIT, wizard.UPDATE_POLKIT_RULE,
+                 wizard.UPDATE_HELPER, wizard.UPDATE_UNIT):
+        assert path in listed, path
+    for name, *_ in system_files.FILES:
+        assert (PACKAGING / name).is_file(), name
+
+
+def test_it_runs_with_nothing_but_the_standard_library(tmp_path):
+    """The helper runs it as root with `python3 -I`, straight out of the
+    download, so that root never imports anything from the frame's venv."""
+    source = (ROOT / "src/picframe3/system_files.py").read_text()
+    assert "from ." not in source and "import picframe3" not in source
+    result = subprocess.run([sys.executable, "-I", str(ROOT / "src/picframe3/system_files.py"),
+                             "--help"], capture_output=True, text=True)
+    assert result.returncode == 0
+
+
+def test_installing_keeps_a_copy_and_restoring_puts_it_back(tmp_path):
+    from picframe3 import system_files
+
+    root = tmp_path / "sys"
+    (root / "etc/polkit-1/rules.d").mkdir(parents=True)
+    unit = root / "etc/systemd/system/picframe3@.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text("OLD UNIT\n")
+    (root / "usr/local/bin").mkdir(parents=True)
+    os.symlink("/old/venv/bin/picframe3", root / "usr/local/bin/picframe3")
+
+    written = system_files.install(str(PACKAGING), "frame", "/new/venv/bin",
+                                   root=str(root), backup=str(tmp_path / "backup"))
+    assert "/etc/polkit-1/rules.d/65-picframe3-update.rules" in written
+    assert "/etc/udev/rules.d/99-picframe3.rules" not in written, "no udev, no udev rule"
+    assert "ExecStart=/new/venv/bin/picframe3 run" in unit.read_text()
+    rule = (root / "etc/polkit-1/rules.d/65-picframe3-update.rules").read_text()
+    assert '"picframe3-update@frame.service"' in rule
+    helper = root / "usr/local/lib/picframe3/update-helper"
+    assert helper.stat().st_mode & 0o777 == 0o755
+    assert os.readlink(root / "usr/local/bin/picframe3") == "/new/venv/bin/picframe3"
+
+    system_files.restore(str(tmp_path / "backup"), root=str(root))
+    assert unit.read_text() == "OLD UNIT\n"
+    assert not helper.exists(), "a file that was not there before goes again"
+    assert not (root / "etc/polkit-1/rules.d/65-picframe3-update.rules").exists()
+    assert os.readlink(root / "usr/local/bin/picframe3") == "/old/venv/bin/picframe3"
+
+    # And with no link there before, there is none after.
+    os.unlink(root / "usr/local/bin/picframe3")
+    shutil.rmtree(tmp_path / "backup")
+    system_files.install(str(PACKAGING), "frame", "/new/venv/bin",
+                         root=str(root), backup=str(tmp_path / "backup"))
+    system_files.restore(str(tmp_path / "backup"), root=str(root))
+    assert not os.path.lexists(root / "usr/local/bin/picframe3")
+
+
+def test_root_never_runs_the_users_code_or_writes_into_the_home_directory():
+    """The safety rule of the whole design, checked line by line: anything
+    from the venv is run through as_user, and the system files are installed
+    from the download by its own system_files.py with the system's Python."""
+    helper = (PACKAGING / "update-helper.sh").read_text()
+    for line in helper.splitlines():
+        code = line.split("#", 1)[0]
+        if '"$VENV/bin/' in code and "--venv-bin" not in code:
+            assert "as_user" in code, line
+    assert 'python3 -I "$SRC/src/picframe3/system_files.py" install' in helper
+    assert "exec > >(as_user" in helper, "the log is written by the user"
+    assert "| as_user sh -c 'cat > \"$1.tmp\"" in helper, "and so is the status"
+
+
 # -- the helper itself, run against a fake frame ----------------------------------------
 
 FAKE_PICFRAME = """#!/usr/bin/env bash
 echo "picframe3 {version}"
 """
 
+#: The venv's pip. What the "new version" does is decided by the test.
+FAKE_PIP = """#!/usr/bin/env bash
+case "$*" in *"pip wheel"*) exit 0 ;; esac
+case "$(cat "$FAKE/pip" 2>/dev/null)" in
+  broken)
+    printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0-half"\\n' > "$(dirname "$0")/picframe3"
+    echo "error: no space left on device"; exit 1 ;;
+  slow)
+    printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0-half"\\n' > "$(dirname "$0")/picframe3"
+    touch "$FAKE/pip-started"; sleep 30 ;;
+  *)
+    echo "installing from $*"
+    printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0"\\n' > "$(dirname "$0")/picframe3"
+    echo "updates: {check: true}" >> "$HOME/.config/picframe3/config.yaml" ;;
+esac
+"""
+
 FAKE_TOOLS = {
-    # Passwordless sudo, unless the test says otherwise.
-    "sudo": """#!/usr/bin/env bash
-[ "$1" = "-n" ] && shift
-[ -n "${FAKE_NO_SUDO:-}" ] && exit 1
-[ "$1" = "true" ] && exit 0
-exec "$@"
-""",
     "curl": """#!/usr/bin/env bash
 while [ $# -gt 0 ]; do
-  if [ "$1" = "-o" ]; then cp "$FAKE/install.sh" "$2"; exit 0; fi
+  if [ "$1" = "-o" ]; then cp "$FAKE/source.tar.gz" "$2"; exit 0; fi
   shift
 done
 exit 1
 """,
+    "udevadm": "#!/usr/bin/env bash\nexit 0\n",
     # systemd, as far as the helper asks it anything. Starting the frame
-    # brings up whatever version is installed, the way the real one does.
+    # brings up whatever version is installed -- or not, if the test says the
+    # new one crashes.
     "systemctl": """#!/usr/bin/env bash
 echo "$*" >> "$FAKE/systemctl.log"
 case "$1" in
@@ -412,80 +520,62 @@ case "$1" in
     case "$3" in
       MainPID) cat "$FAKE/mainpid" 2>/dev/null || echo 0 ;;
       ActiveState)
-        if [ "$5" = "picframe3-update@pi.service" ]; then
+        if [ "$5" = "picframe3-update@$FAKE_USER.service" ]; then
           cat "$FAKE/update-unit" 2>/dev/null || echo inactive
         else
           cat "$FAKE/activestate" 2>/dev/null || echo active
         fi ;;
       NRestarts) cat "$FAKE/nrestarts" 2>/dev/null || echo 0 ;;
     esac ;;
-  start)
-    if [ "$2" = "picframe3@pi.service" ]; then
-      v="$("$HOME/.local/share/picframe3/venv/bin/picframe3" --version | awk '{print $NF}')"
-      echo 888 > "$FAKE/mainpid"
-      echo active > "$FAKE/activestate"
-      echo "$v 888" > "$HOME/.local/share/picframe3/update/running"
+  start|restart)
+    v="$("$FAKE_HOME/.local/share/picframe3/venv/bin/picframe3" --version | awk '{print $NF}')"
+    if [ "$v" = "3.18.0" ] && [ -f "$FAKE/crash" ]; then
+      echo 0 > "$FAKE/mainpid"; echo failed > "$FAKE/activestate"
+    elif [ "$v" = "3.18.0" ] && [ -f "$FAKE/loop" ]; then
+      echo 0 > "$FAKE/mainpid"; echo activating > "$FAKE/activestate"
+      echo 5 > "$FAKE/nrestarts"
+    else
+      pid=$(( $(cat "$FAKE/mainpid" 2>/dev/null || echo 500) + 1 ))
+      echo "$pid" > "$FAKE/mainpid"; echo active > "$FAKE/activestate"
+      echo "$v $pid" > "$FAKE_HOME/.local/share/picframe3/update/running"
     fi ;;
 esac
 exit 0
 """,
 }
 
-INSTALLERS = {
-    # Installs 3.18.0, restarts the frame, and the frame comes up.
-    "good": """
-printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
-echo 777 > "$FAKE/mainpid"
-echo "3.18.0 777" > "$HOME/.local/share/picframe3/update/running"
-echo "updates: {check: true}" >> "$HOME/.config/picframe3/config.yaml"
-echo "installed from: ${BASH_SOURCE[0]:-stdin}"
-""",
-    # Gets halfway through and fails.
-    "broken": """
-printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0-half"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
-echo "half: written" >> "$HOME/.config/picframe3/config.yaml"
-echo "pip: no space left on device" >&2
-exit 1
-""",
-    # Installs fine, but the new version never comes up: systemd gives up.
-    "crashes": """
-printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
-echo 0 > "$FAKE/mainpid"
-echo failed > "$FAKE/activestate"
-""",
-    # Installs fine, but the new version keeps restarting.
-    "loops": """
-printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
-echo 0 > "$FAKE/mainpid"
-echo activating > "$FAKE/activestate"
-echo 5 > "$FAKE/nrestarts"
-""",
-    # Takes long enough to be stopped halfway, saying which step it is on the
-    # way the real one does (bold headings).
-    "slow": """
-printf '\\n\\033[1m%s\\033[0m\\n' "1/6  System packages"
-printf '\\n\\033[1m%s\\033[0m\\n' "3/6  picframe3"
-printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0-half"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
-touch "$FAKE/installer-started"
-sleep 30
-""",
-}
+#: The installer inside the fake download, as the helper calls it: system
+#: packages only.
+FAKE_INSTALLER = """#!/usr/bin/env bash
+[ "$PICFRAME_ONLY" = "packages" ] || { echo "called without PICFRAME_ONLY"; exit 9; }
+[ -f "$FAKE/apt-fails" ] && { echo "E: Unable to locate package"; exit 100; }
+echo "   ✓ installing 18 system packages (0:03)"
+"""
 
 
 @pytest.fixture
 def fake_frame(tmp_path):
     if shutil.which("bash") is None or sys.platform == "win32":
         pytest.skip("needs bash")
+    import getpass
+    import tarfile
+
+    user = getpass.getuser()
     home = tmp_path / "home"
     share = home / ".local/share/picframe3"
     venv_bin = share / "venv/bin"
     venv_bin.mkdir(parents=True)
     (venv_bin / "picframe3").write_text(FAKE_PICFRAME.format(version="3.17.0"))
-    (venv_bin / "picframe3").chmod(0o755)
+    (venv_bin / "pip").write_text(FAKE_PIP)
+    for tool in ("picframe3", "pip"):
+        (venv_bin / tool).chmod(0o755)
     (venv_bin / "some-library.py").write_text("old library\n")
     config = home / ".config/picframe3/config.yaml"
     config.parent.mkdir(parents=True)
     config.write_text("slideshow: {interval: 200}\n")
+    state = share / "update"
+    state.mkdir(parents=True)
+
     fake = tmp_path / "fake"
     tools = fake / "bin"
     tools.mkdir(parents=True)
@@ -493,17 +583,36 @@ def fake_frame(tmp_path):
         (tools / name).write_text(text)
         (tools / name).chmod(0o755)
     (fake / "mainpid").write_text("555\n")
+    (state / "running").write_text("3.17.0 555\n")
     drm = fake / "drm/card1-HDMI-A-1"
     drm.mkdir(parents=True)
     (drm / "status").write_text("connected\n")
-    state = share / "update"
-    state.mkdir(parents=True)
-    (state / "running").write_text("3.17.0 555\n")
+
+    # What GitHub would hand over: the real packaging and system_files.py,
+    # and an installer that only pretends to install packages.
+    tree = fake / "src/Digital-Picture-Frame-Pi-2026-main"
+    shutil.copytree(PACKAGING, tree / "packaging")
+    (tree / "packaging/install.sh").write_text(FAKE_INSTALLER)
+    (tree / "src/picframe3").mkdir(parents=True)
+    shutil.copy(ROOT / "src/picframe3/system_files.py", tree / "src/picframe3/system_files.py")
+    (tree / "pyproject.toml").write_text('[project]\nname = "picframe3"\nversion = "3.18.0"\n')
+    with tarfile.open(fake / "source.tar.gz", "w:gz") as tar:
+        tar.add(tree, arcname=tree.name)
+
+    sysroot = tmp_path / "sys"
+    (sysroot / "etc/polkit-1/rules.d").mkdir(parents=True)
+    old_unit = sysroot / "etc/systemd/system/picframe3@.service"
+    old_unit.parent.mkdir(parents=True)
+    old_unit.write_text("OLD UNIT\n")
+    scratch = tmp_path / "var-tmp"
+    scratch.mkdir()
 
     def environ(**env):
         return {
-            **os.environ, "HOME": str(home), "FAKE": str(fake),
+            **os.environ, "FAKE": str(fake), "FAKE_USER": user, "FAKE_HOME": str(home),
             "PATH": f"{tools}:{os.environ['PATH']}",
+            "PICFRAME_UPDATE_HOME": str(home), "PICFRAME_UPDATE_SYSROOT": str(sysroot),
+            "PICFRAME_UPDATE_TMP": str(scratch),
             "PICFRAME_UPDATE_WAIT": "5", "PICFRAME_UPDATE_SETTLE": "0",
             "PICFRAME_UPDATE_POLL": "0.1", "PICFRAME_UPDATE_DRM": str(fake / "drm"),
             **env,
@@ -517,44 +626,42 @@ def fake_frame(tmp_path):
         calls = (fake / "systemctl.log").read_text() if (fake / "systemctl.log").exists() else ""
         return code, status, log, version, config.read_text(), calls
 
-    def run(installer, *args, **env):
-        (fake / "install.sh").write_text(INSTALLERS[installer])
-        result = subprocess.run(["bash", str(PACKAGING / "update-helper.sh"), *(args or ("pi",))],
+    def run(pip="good", *args, **env):
+        (fake / "pip").write_text(pip)
+        result = subprocess.run(["bash", str(PACKAGING / "update-helper.sh"), *(args or (user,))],
                                 env=environ(**env), capture_output=True, text=True, timeout=60)
         return outcome(result.returncode)
 
-    def start(installer, **env):
-        (fake / "install.sh").write_text(INSTALLERS[installer])
-        return subprocess.Popen(["bash", str(PACKAGING / "update-helper.sh"), "pi"],
+    def start(pip, **env):
+        (fake / "pip").write_text(pip)
+        return subprocess.Popen(["bash", str(PACKAGING / "update-helper.sh"), user],
                                 env=environ(**env), start_new_session=True)
 
-    run.start, run.outcome = start, outcome
+    run.start, run.outcome, run.user = start, outcome, user
     run.home, run.share, run.fake, run.state = home, share, fake, state
+    run.sysroot, run.old_unit, run.scratch = sysroot, old_unit, scratch
     return run
 
 
 def test_a_good_update_ends_on_the_new_version(fake_frame):
-    code, status, log, version, config, _ = fake_frame("good")
+    code, status, log, version, config, calls = fake_frame("good")
     assert code == 0, log
     assert version == "picframe3 3.18.0"
     assert status["state"] == "done"
     assert (status["from"], status["to"]) == ("3.17.0", "3.18.0")
     assert "updates:" in config, "the new version's settings are kept"
+    assert "18 system packages" in log, "the system packages step ran"
+    assert "Digital-Picture-Frame-Pi-2026-main[all]" in log, "pip got the download"
+    unit = fake_frame.old_unit.read_text()
+    assert "ExecStart=" in unit and "/venv/bin/picframe3 run" in unit, "new system files"
+    assert (fake_frame.sysroot / "etc/polkit-1/rules.d/65-picframe3-update.rules").exists()
+    assert f"restart picframe3@{fake_frame.user}.service" in calls
     assert not (fake_frame.share / "venv.previous").exists(), "the copy is removed"
     assert not list(fake_frame.state.glob("work.*")), "and so is the download"
+    assert not list(fake_frame.scratch.iterdir())
 
 
-def test_the_installer_is_fed_on_stdin_like_curl_pipe_bash(fake_frame):
-    """Run as a file, the installer looks one folder up for a source tree to
-    install, and anyone can put one in /tmp. On stdin it never looks."""
-    (Path("/tmp") / "pyproject.toml").exists() and pytest.skip("a real /tmp/pyproject.toml")
-    _, _, log, *_ = fake_frame("good")
-    assert "installed from: stdin" in log
-    helper = (PACKAGING / "update-helper.sh").read_text()
-    assert 'mktemp -d "$STATE/work.XXXXXX"' in helper
-
-
-def test_an_installer_that_fails_puts_the_old_version_back(fake_frame):
+def test_an_install_that_fails_puts_the_old_version_back(fake_frame):
     code, status, log, version, config, calls = fake_frame("broken")
     assert code != 0
     assert version == "picframe3 3.17.0", "the copy was put back"
@@ -562,36 +669,40 @@ def test_an_installer_that_fails_puts_the_old_version_back(fake_frame):
     assert status["state"] == "failed"
     assert "went back to 3.17.0" in status["message"]
     assert "no space left on device" in log, "the reason is in the log"
-    assert "start picframe3@pi.service" in calls, "the old version is started again"
+    assert f"start picframe3@{fake_frame.user}.service" in calls
+    assert fake_frame.old_unit.read_text() == "OLD UNIT\n", "system files untouched"
     assert not (fake_frame.share / "venv.failed").exists()
 
 
-def test_a_new_version_that_does_not_start_is_rolled_back(fake_frame):
-    code, status, log, version, _, _ = fake_frame("crashes")
+def test_system_packages_that_fail_change_nothing_that_stays(fake_frame):
+    (fake_frame.fake / "apt-fails").touch()
+    code, status, log, version, *_ = fake_frame("good")
+    assert code != 0
+    assert "Unable to locate package" in log
+    assert version == "picframe3 3.17.0"
+    assert "system packages" in status["message"]
+
+
+def test_a_new_version_that_does_not_start_is_rolled_back_with_its_system_files(fake_frame):
+    (fake_frame.fake / "crash").touch()
+    code, status, log, version, _, _ = fake_frame("good")
     assert code != 0, log
     assert version == "picframe3 3.17.0"
     assert status["state"] == "failed"
     assert "did not start properly" in status["message"]
     assert "Nothing of yours was lost" in status["message"], "the old one came back up"
+    assert fake_frame.old_unit.read_text() == "OLD UNIT\n", "old system files back"
+    assert not (fake_frame.sysroot / "etc/polkit-1/rules.d/65-picframe3-update.rules").exists()
 
 
 def test_a_new_version_that_keeps_restarting_is_rolled_back_at_once(fake_frame):
+    (fake_frame.fake / "loop").touch()
     started = time.monotonic()
-    code, status, log, version, _, _ = fake_frame("loops", PICFRAME_UPDATE_WAIT="60")
+    code, status, log, version, _, _ = fake_frame("good", PICFRAME_UPDATE_WAIT="60")
     assert code != 0
     assert "keeps restarting" in log
     assert time.monotonic() - started < 30, "not the whole wait"
     assert version == "picframe3 3.17.0"
-
-
-def test_without_passwordless_sudo_nothing_is_touched(fake_frame):
-    code, status, log, version, config, calls = fake_frame("good", FAKE_NO_SUDO="1")
-    assert code != 0
-    assert version == "picframe3 3.17.0"
-    assert config == "slideshow: {interval: 200}\n"
-    assert status["state"] == "failed" and "password" in status["message"]
-    assert "Nothing was changed" in status["message"]
-    assert "start" not in calls and "stop" not in calls
 
 
 def test_a_screen_that_is_switched_off_waits(fake_frame):
@@ -600,6 +711,24 @@ def test_a_screen_that_is_switched_off_waits(fake_frame):
     assert code != 0
     assert version == "picframe3 3.17.0"
     assert "screen" in status["message"] and "Nothing was changed" in status["message"]
+    assert "restart" not in calls
+
+
+def test_the_page_is_told_which_step_is_running(fake_frame):
+    import signal
+
+    process = fake_frame.start("slow")
+    status_file = fake_frame.state / "status.json"
+
+    def says_step_3():
+        try:
+            return "Step 3 of 5" in json.loads(status_file.read_text())["message"]
+        except (OSError, ValueError, KeyError):
+            return False
+
+    assert _wait_for(says_step_3, 20)
+    os.killpg(process.pid, signal.SIGTERM)
+    process.wait(timeout=30)
 
 
 def test_an_update_stopped_halfway_goes_back(fake_frame):
@@ -607,7 +736,7 @@ def test_an_update_stopped_halfway_goes_back(fake_frame):
     import signal
 
     process = fake_frame.start("slow")
-    assert _wait_for(lambda: (fake_frame.fake / "installer-started").exists(), 20)
+    assert _wait_for(lambda: (fake_frame.fake / "pip-started").exists(), 20)
     os.killpg(process.pid, signal.SIGTERM)
     code = process.wait(timeout=30)
     code, status, log, version, config, _ = fake_frame.outcome(code)
@@ -617,31 +746,14 @@ def test_an_update_stopped_halfway_goes_back(fake_frame):
     assert status["state"] == "failed"
 
 
-def test_the_page_is_told_which_installer_step_is_running(fake_frame):
-    import signal
-
-    process = fake_frame.start("slow")
-    status_file = fake_frame.state / "status.json"
-
-    def says_step_3():
-        try:
-            return "step 3 of 6: picframe3" in json.loads(status_file.read_text())["message"]
-        except (OSError, ValueError, KeyError):
-            return False
-
-    assert _wait_for(says_step_3, 20)
-    os.killpg(process.pid, signal.SIGTERM)
-    process.wait(timeout=30)
-
-
 def test_an_update_cut_off_by_a_power_cut_is_undone_before_the_next_start(fake_frame):
     share, state = fake_frame.share, fake_frame.state
     shutil.copytree(share / "venv", share / "venv.previous", symlinks=True)
     (share / "venv/bin/picframe3").write_text(FAKE_PICFRAME.format(version="3.18.0-half"))
     (state / "status.json").write_text(json.dumps(
         {"state": "running", "from": "3.17.0", "to": "", "started": 100,
-         "updated": 100, "message": "Installing the new version"}))
-    code, status, _, version, _, calls = fake_frame("good", "--recover", "pi")
+         "updated": 100, "message": "Step 3 of 5"}))
+    code, status, _, version, _, calls = fake_frame("good", "--recover", fake_frame.user)
     assert code == 0
     assert version == "picframe3 3.17.0"
     assert status["state"] == "failed" and "cut off" in status["message"]
@@ -653,19 +765,26 @@ def test_recovery_leaves_an_update_that_is_still_working_alone(fake_frame):
     shutil.copytree(share / "venv", share / "venv.previous", symlinks=True)
     (share / "venv/bin/picframe3").write_text(FAKE_PICFRAME.format(version="3.18.0"))
     running = {"state": "running", "from": "3.17.0", "to": "", "started": 100,
-               "updated": 100, "message": "Waiting for the frame to start"}
+               "updated": 100, "message": "Step 5 of 5: restarting the frame"}
     (state / "status.json").write_text(json.dumps(running))
     (fake_frame.fake / "update-unit").write_text("activating\n")
-    fake_frame("good", "--recover", "pi")
+    fake_frame("good", "--recover", fake_frame.user)
     assert json.loads((state / "status.json").read_text()) == running
     assert (share / "venv.previous").exists()
 
 
 def test_recovery_does_nothing_on_an_ordinary_start(fake_frame):
-    code = subprocess.run(["bash", str(PACKAGING / "update-helper.sh"), "--recover", "pi"],
-                          env={**os.environ, "HOME": str(fake_frame.home)}).returncode
+    code = subprocess.run(
+        ["bash", str(PACKAGING / "update-helper.sh"), "--recover", fake_frame.user],
+        env={**os.environ, "PICFRAME_UPDATE_HOME": str(fake_frame.home)}).returncode
     assert code == 0
     assert not (fake_frame.state / "status.json").exists()
+
+
+def test_a_unit_name_that_is_not_a_user_name_is_refused(fake_frame):
+    result = subprocess.run(["bash", str(PACKAGING / "update-helper.sh"), "../../etc"],
+                            capture_output=True, text=True)
+    assert result.returncode != 0 and "not a user name" in result.stderr
 
 
 def test_the_frames_unit_runs_the_recovery_before_every_start(tmp_path):
@@ -688,3 +807,148 @@ def test_the_status_file_is_always_valid_json_for_the_page(fake_frame):
     _, status, *_ = fake_frame("broken")
     assert set(status) == {"state", "from", "to", "started", "updated", "message"}
     assert isinstance(status["started"], int) and isinstance(status["updated"], int)
+
+
+def test_no_polkit_rule_is_ever_written_before_the_files_it_names():
+    """A rule naming a unit with no file of its own lets the frame's user
+    create a transient unit of that name, as root, with its own command."""
+    from picframe3 import system_files
+
+    kinds = [dest.startswith("/etc/polkit-1/") for _n, dest, *_ in system_files.FILES]
+    first_rule = kinds.index(True)
+    assert all(kinds[first_rule:]), "every rule comes after every unit and helper"
+
+
+def test_setup_writes_no_update_rule_when_the_unit_could_not_be_written(monkeypatch):
+    from picframe3 import wizard
+
+    written = []
+
+    def write(text, dest, mode="0644"):
+        written.append(dest)
+        return dest != wizard.UPDATE_UNIT          # the unit fails
+
+    monkeypatch.setattr(wizard, "write_as_root", write)
+    monkeypatch.setattr(wizard, "run_root", lambda cmd: subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(wizard.os.path, "isdir", lambda p: True)
+    assert wizard.install_update_support("frame") is False
+    assert wizard.UPDATE_POLKIT_RULE not in written
+
+
+def test_a_tampered_backup_list_cannot_point_restore_anywhere_else(tmp_path):
+    from picframe3 import system_files
+
+    root = tmp_path / "sys"
+    victim = root / "etc/shadow"
+    victim.parent.mkdir(parents=True)
+    victim.write_text("secret\n")
+    outside = tmp_path / "elsewhere"
+    outside.write_text("planted\n")
+    backup = tmp_path / "backup"
+    backup.mkdir()
+    (backup / "manifest.json").write_text(json.dumps([
+        {"dest": "/etc/shadow", "absent": True},
+        {"dest": "/etc/systemd/system/picframe3@.service", "saved": str(outside), "mode": 420},
+    ]))
+    system_files.restore(str(backup), root=str(root))
+    assert victim.read_text() == "secret\n"
+    assert not (root / "etc/systemd/system/picframe3@.service").exists()
+
+
+def test_install_sh_in_packages_mode_never_runs_the_venv():
+    text = (PACKAGING / "install.sh").read_text()
+    probe = text.index('[ -x "$VENV/bin/picframe3" ]')
+    assert '[ -z "$ONLY_PACKAGES" ] && [ -x "$VENV/bin/picframe3" ]' in text[probe - 60:probe + 40]
+    assert "dpkg --configure -a" in text
+
+
+@pytest.mark.skipif(not (hasattr(os, "geteuid") and os.geteuid() == 0
+                         and os.environ.get("PICFRAME_TEST_AS_ROOT") == "1"),
+                    reason="creates a user account; set PICFRAME_TEST_AS_ROOT=1 as root")
+def test_as_root_everything_in_the_home_directory_belongs_to_the_user(tmp_path):
+    """The real arrangement: the helper as root, the frame as another user,
+    and nothing in that user's home ends up root's."""
+    import pwd
+    import tarfile
+
+    user = "pf3update"
+    subprocess.run(["useradd", "-m", user], check=False, capture_output=True)
+    try:
+        info = pwd.getpwnam(user)
+        home = Path(info.pw_dir)
+        share = home / ".local/share/picframe3"
+        venv_bin = share / "venv/bin"
+        venv_bin.mkdir(parents=True)
+        (venv_bin / "picframe3").write_text(FAKE_PICFRAME.format(version="3.17.0"))
+        (venv_bin / "pip").write_text(FAKE_PIP)
+        for tool in ("picframe3", "pip"):
+            (venv_bin / tool).chmod(0o755)
+        (home / ".config/picframe3").mkdir(parents=True)
+        (home / ".config/picframe3/config.yaml").write_text("x: 1\n")
+        (share / "update").mkdir()
+        subprocess.run(["chown", "-R", f"{user}:{user}", str(home)], check=True)
+
+        base = Path(tempfile.mkdtemp(prefix="pf3-root-", dir="/var/tmp"))
+        os.chmod(base, 0o755)
+        fake, sysroot, scratch = base / "fake", base / "sys", base / "scratch"
+        tools = fake / "bin"
+        tools.mkdir(parents=True)
+        for name, text in FAKE_TOOLS.items():
+            (tools / name).write_text(text)
+            (tools / name).chmod(0o755)
+        (fake / "mainpid").write_text("555\n")
+        (fake / "pip").write_text("good")
+        drm = fake / "drm/card1-HDMI-A-1"
+        drm.mkdir(parents=True)
+        (drm / "status").write_text("connected\n")
+        tree = fake / "src/Digital-Picture-Frame-Pi-2026-main"
+        shutil.copytree(PACKAGING, tree / "packaging")
+        (tree / "packaging/install.sh").write_text(FAKE_INSTALLER)
+        (tree / "src/picframe3").mkdir(parents=True)
+        shutil.copy(ROOT / "src/picframe3/system_files.py", tree / "src/picframe3/system_files.py")
+        (tree / "pyproject.toml").write_text('[project]\nversion = "3.18.0"\n')
+        with tarfile.open(fake / "source.tar.gz", "w:gz") as tar:
+            tar.add(tree, arcname=tree.name)
+        for path in [fake, *fake.rglob("*")]:
+            os.chmod(path, 0o755 if path.is_dir() or path.parent == tools else 0o644)
+        (sysroot / "etc/polkit-1/rules.d").mkdir(parents=True)
+        scratch.mkdir()
+        env = {**os.environ, "FAKE": str(fake), "FAKE_USER": user, "FAKE_HOME": str(home),
+               "PATH": f"{tools}:{os.environ['PATH']}",
+               "PICFRAME_UPDATE_SYSROOT": str(sysroot), "PICFRAME_UPDATE_TMP": str(scratch),
+               "PICFRAME_UPDATE_WAIT": "5", "PICFRAME_UPDATE_SETTLE": "0",
+               "PICFRAME_UPDATE_POLL": "0.1", "PICFRAME_UPDATE_DRM": str(fake / "drm")}
+        env.pop("PICFRAME_UPDATE_HOME", None)
+        # The marker the frame would write as itself.
+        marker = share / "update/running"
+        result = subprocess.run(["bash", str(PACKAGING / "update-helper.sh"), user],
+                                env=env, capture_output=True, text=True, timeout=60)
+        status = json.loads((share / "update/status.json").read_text())
+        assert result.returncode == 0, (share / "update/update.log").read_text()
+        assert status["state"] == "done"
+        roots = [str(p) for p in home.rglob("*")
+                 if p.lstat().st_uid != info.pw_uid and p != marker]
+        assert roots == [], "root left files in the user's home"
+        assert all(p.lstat().st_uid == 0 for p in sysroot.rglob("*"))
+    finally:
+        subprocess.run(["userdel", "-r", user], capture_output=True)
+        shutil.rmtree(locals().get("base", "/nonexistent"), ignore_errors=True)
+
+
+def test_every_polkit_rule_names_only_units_picframe3_writes_itself():
+    """Syncthing's own syncthing@<user> was in the Syncthing rule: on a frame
+    without Syncthing that name has no file, and systemd then lets the frame's
+    user create a transient unit of that name, as root."""
+    import re
+
+    from picframe3 import system_files
+
+    ours = {Path(dest).name.replace("@.service", "@@USER@.service")
+            for _n, dest, *_ in system_files.FILES if dest.endswith(".service")}
+    for rule in PACKAGING.glob("*.rules"):
+        if not rule.name[:2].isdigit() or rule.name.startswith("99-"):
+            continue
+        code = "".join(line for line in rule.read_text().splitlines(True)
+                       if not line.lstrip().startswith("//"))
+        for named in re.findall(r'"([^"]+\\.service)"', code):
+            assert named in ours, f"{rule.name} names {named}"

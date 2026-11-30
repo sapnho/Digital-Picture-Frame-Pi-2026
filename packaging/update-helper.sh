@@ -1,55 +1,79 @@
 #!/usr/bin/env bash
+# The sh -c '…' "$1" calls below hand paths to a shell run as the user; the
+# single quotes are what keeps them from being expanded by root's shell.
+# shellcheck disable=SC2016
 #
 # Updates picframe3 for one user, started from the settings page.
 #
-#   update-helper <user>             the update itself
-#   update-helper --recover <user>   put the old version back after an update
-#                                    that was cut off (a power cut, a reboot)
+#   update-helper <user>             the update itself, run as root by
+#                                    picframe3-update@<user>.service
+#   update-helper --recover <user>   run as the frame's user before every start
+#                                    of the frame: put the old version back
+#                                    after an update that was cut off
 #
-# The update is run by picframe3-update@<user>.service, as that user, outside
-# the frame's own service -- the update restarts the frame, and a frame cannot
-# survive restarting itself. 65-picframe3-update.rules lets the frame's user
-# start that one unit and nothing else.
+# Why root: since April 2026 Raspberry Pi OS no longer gives the first user
+# sudo without a password, so an update started from a web page cannot borrow
+# the owner's sudo. The frame's user may start this one unit
+# (65-picframe3-update.rules) and nothing else; what the unit does is fixed in
+# this root-owned file.
 #
-# It does what the owner would do over SSH, with a safety net around it:
+# The rule that keeps that safe: root never runs code, and never writes a
+# file, that the frame's user can change. Anything in the home directory --
+# the venv, the config, the status file, the log -- is touched only as the
+# user, through runuser. What root installs (system packages, the service
+# unit, the polkit rules, this helper) comes from the source it has just
+# downloaded from GitHub into a folder only root can write, and is installed
+# by that download's own system_files.py, run with the system's Python.
 #
-#   1. checks that sudo works without a password, that the screen is
-#      connected and that there is room on the card
-#   2. keeps a copy of the installed version (the venv) and of the config
-#   3. runs the installer from GitHub, exactly as `curl … | bash` does
-#   4. waits for the new version to come up and stay up
-#   5. if any of that fails, or the update is stopped halfway, puts the copy
-#      back, lets the old version reinstall its own system files, and starts it
+# With a safety net around it:
+#
+#   1. checks that the screen is connected and that there is room on the card
+#   2. downloads the source from GitHub
+#   3. keeps a copy of the installed version (the venv), of the config and of
+#      the system files
+#   4. system packages, then the Python packages into the venv, then the
+#      system files, then restarts the frame
+#   5. waits for the new version to come up and stay up
+#   6. if any of that fails, or the update is stopped halfway, puts all three
+#      copies back and starts the old version again
 #
 # --recover is run by the frame's own unit before every start (ExecStartPre).
 # It only acts when an update was cut off with no helper left to clean up:
-# status "running", a copy still there, and no update unit at work.
-#
-# What it is doing goes into ~/.local/share/picframe3/update/status.json, which
-# the settings page reads; everything the installer prints goes into
-# update.log next to it.
+# status "running", a copy still there, and no update unit at work. It can put
+# the venv and the config back; the system files stay as the cut-off update
+# left them, which an older version starts with just as well.
 #
 # Installed by `picframe3 setup` as /usr/local/lib/picframe3/update-helper.
 #
-# The whole script is one function, called on the last line. The installer it
-# runs re-installs this very file (setup refreshes it), and bash reads a script
-# as it goes: without the function a rewrite in the middle would leave bash
-# reading the new file from the old file's position.
+# The whole script is one function, called on the last line. The update
+# re-installs this very file, and bash reads a script as it goes: without the
+# function a rewrite in the middle would leave bash reading the new file from
+# the old file's position.
 
 main() {
   set -uo pipefail
   export PYTHONIOENCODING=utf-8 LC_ALL=C.UTF-8
+  umask 022
 
   if [ "${1:-}" = "--recover" ]; then
-    settings "${2:-$(id -un)}"
+    settings "${2:-$(id -un)}" || return 1
     recover
     return $?
   fi
-  settings "${1:-$(id -un)}"
+  settings "${1:-}" || return 1
 
-  mkdir -p "$STATE" || return 1
-  [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
-  exec >>"$LOG" 2>&1
+  as_user mkdir -p "$STATE" || return 1
+  as_user sh -c '[ -f "$1" ] && mv -f "$1" "$1.1"; : > "$1"' sh "$LOG"
+  # Everything printed from here on goes into the user's log, written by the
+  # user: root never opens a file in the home directory. A dead log writer
+  # (see interrupted) must cost a line of log, never the helper itself.
+  #
+  # Caught rather than ignored: an ignored SIGPIPE would be inherited by
+  # everything started from here (apt, dpkg's scripts, pip), and a caught one
+  # goes back to normal in them.
+  trap : PIPE
+  trap 'cleanup_work' EXIT
+  open_log
 
   STARTED="$(date +%s)"
   FROM="$(version_of)"
@@ -59,30 +83,22 @@ main() {
   status running "Getting ready"
 
   # -- 1. can it be done at all? -------------------------------------------
-  # Everything here is asked before anything is touched, so a frame that
-  # cannot be updated from the page stays exactly as it was and says why.
-  #
-  # The installer needs sudo (system packages, the service unit).
-  if ! sudo -n true 2>/dev/null; then
-    echo "sudo asks for a password here; the update has to be run over SSH."
-    status failed "This frame needs your password for updates, so the button cannot do it. Run the update over SSH. Nothing was changed."
-    return 1
-  fi
-  if [ ! -x "$VENV/bin/picframe3" ]; then
+  # Asked before anything is touched, so a frame that cannot be updated from
+  # the page stays exactly as it was and says why.
+  if [ -z "$FROM" ]; then
     status failed "picframe3 is not installed in the usual place, so the button cannot update it. Run the update over SSH. Nothing was changed."
     return 1
   fi
   # A frame whose television is off (and has dropped its HDMI connection)
   # keeps running, but a freshly started one finds no screen and stops. Both
-  # the new version and the old one would then fail to start, so wait for
-  # the screen rather than find that out halfway.
+  # the new version and the old one would then fail to start.
   if ! screen_connected; then
     status failed "The screen seems to be switched off or unplugged. Switch it on and try again. Nothing was changed."
     return 1
   fi
   local need avail
-  need="$(du -sk "$VENV" 2>/dev/null | cut -f1)"
-  avail="$(df -Pk "$(dirname "$VENV")" 2>/dev/null | awk 'NR==2 {print $4}')"
+  need="$(as_user du -sk "$VENV" 2>/dev/null | cut -f1)"
+  avail="$(as_user df -Pk "$(dirname "$VENV")" 2>/dev/null | awk 'NR==2 {print $4}')"
   if [ -n "$need" ] && [ -n "$avail" ] && [ "$avail" -lt $((need + 300000)) ]; then
     echo "free: ${avail} kB, needed: $((need + 300000)) kB"
     status failed "There is not enough free space on the card for a safe update. Nothing was changed."
@@ -93,70 +109,89 @@ main() {
   # an update behind.
   trap interrupted TERM INT HUP
 
-  # -- 2. the installer -------------------------------------------------------
-  # In the frame's own folder, not in /tmp: anyone on the Pi can write to
-  # /tmp, and the installer looks one folder up from itself for a source
-  # tree to install.
-  WORK="$(mktemp -d "$STATE/work.XXXXXX")" || {
+  # -- 2. the source ---------------------------------------------------------
+  status running "Step 1 of 5: downloading the new version"
+  WORK="$(mktemp -d "$TMP_BASE/picframe3-update.XXXXXX")" || {
     status failed "Could not prepare the update. Nothing was changed."; return 1; }
-  trap 'rm -rf "$WORK"' EXIT
-  if ! curl -fsSL --retry 3 --max-time 120 "$INSTALLER_URL" -o "$WORK/install.sh" \
-     || ! [ -s "$WORK/install.sh" ]; then
+  chmod 0755 "$WORK"
+  # Unpacked by root as root's: no owner or permission from the archive is
+  # kept, so nothing in the tree root installs from is writable by anyone else.
+  if ! curl -fsSL --proto =https --proto-redir =https --retry 3 --max-time 300 \
+         "$ARCHIVE" -o "$WORK/source.tar.gz" \
+     || ! mkdir "$WORK/root" \
+     || ! tar xzf "$WORK/source.tar.gz" -C "$WORK/root" --no-same-owner --no-same-permissions; then
     status failed "Could not download the update. Is the frame online? Nothing was changed."
     return 1
   fi
+  chmod 0644 "$WORK/source.tar.gz"
+  SRC="$(find "$WORK/root" -maxdepth 2 -name pyproject.toml -print -quit)"
+  SRC="${SRC%/pyproject.toml}"
+  if [ -z "$SRC" ] || [ ! -f "$SRC/packaging/install.sh" ] || [ ! -f "$SRC/src/picframe3/system_files.py" ]; then
+    status failed "The download is not a picframe3 this button can install. Run the update over SSH. Nothing was changed."
+    return 1
+  fi
+  # pip builds in the source folder, so it gets a copy of its own, unpacked
+  # by the user into the user's folder. Root's copy stays root's.
+  if ! USER_WORK="$(as_user mktemp -d "$STATE/work.XXXXXX")" \
+     || ! as_user tar xzf "$WORK/source.tar.gz" -C "$USER_WORK"; then
+    status failed "Could not unpack the update. Nothing was changed."
+    return 1
+  fi
+  USER_SRC="$(dirname "$(as_user find "$USER_WORK" -maxdepth 2 -name pyproject.toml -print -quit)")"
 
-  # -- 3. a copy of what works ------------------------------------------------
+  # -- 3. copies of what works -------------------------------------------------
   status running "Keeping a copy of the current version"
-  rm -rf "$BACKUP" "$VENV.failed"
-  if ! cp -a "$VENV" "$BACKUP"; then
-    rm -rf "$BACKUP"
+  as_user rm -rf "$BACKUP" "$VENV.failed"
+  if ! as_user cp -a "$VENV" "$BACKUP"; then
+    as_user rm -rf "$BACKUP"
     status failed "Could not keep a copy of the current version, so the update was not started. Nothing was changed."
     return 1
   fi
-  rm -f "$CONFIG_BACKUP"
-  [ -f "$CONFIG" ] && cp -p "$CONFIG" "$CONFIG_BACKUP"
+  as_user rm -f "$CONFIG_BACKUP"
+  as_user sh -c '[ ! -f "$1" ] || cp -p "$1" "$2"' sh "$CONFIG" "$CONFIG_BACKUP"
   # The old version's "I am running" note must not be taken for the new one's.
-  rm -f "$STATE/running"
+  as_user rm -f "$STATE/running"
   CHANGED=1
 
-  # -- 4. the update itself ---------------------------------------------------
-  status running "Installing the new version (this takes a few minutes)"
-  RESTARTS_BEFORE="$(unit_value NRestarts)"
+  # -- 4. the update itself ------------------------------------------------------
+  status running "Step 2 of 5: system packages"
   echo
-  # Fed on stdin, exactly as `curl … | bash`: the installer then fetches the
-  # source from GitHub itself rather than looking around the disk for one.
-  #
-  # In the background, so that the settings page can be told which of the
-  # installer's six steps it is on while it works.
-  local seen="" step code
-  PICFRAME_YES=1 bash -s < "$WORK/install.sh" &
-  INSTALLER=$!
-  while kill -0 "$INSTALLER" 2>/dev/null; do
-    step="$(installer_step)"
-    if [ -n "$step" ] && [ "$step" != "$seen" ]; then
-      seen="$step"
-      status running "Installing the new version, $step"
-    fi
-    sleep "$POLL"
-  done
-  if wait "$INSTALLER"; then code=0; else code=$?; fi
-  INSTALLER=""
-  if [ "$code" -ne 0 ]; then
-    echo
-    echo "The installer stopped with an error."
-    roll_back "The installer stopped with an error"
+  if ! env HOME=/root PICFRAME_ONLY=packages bash "$SRC/packaging/install.sh" </dev/null; then
+    roll_back "The system packages could not be installed"
+    return 1
+  fi
+
+  status running "Step 3 of 5: the new version (this takes a few minutes)"
+  echo
+  echo "installing the Python packages…"
+  if ! as_user "$VENV/bin/pip" install --progress-bar off --upgrade pip wheel \
+     || ! as_user "$VENV/bin/pip" install --progress-bar off --upgrade "${USER_SRC}[all]"; then
+    echo "pip stopped with an error."
+    roll_back "The new version could not be installed"
     return 1
   fi
   TO="$(version_of)"
-  echo
   echo "installed: ${TO:-unknown}"
 
+  status running "Step 4 of 5: the service and its permissions"
+  if ! python3 -I "$SRC/src/picframe3/system_files.py" install \
+         --packaging "$SRC/packaging" --user "$USER_NAME" --venv-bin "$VENV/bin" \
+         --root "$SYSROOT" --backup "$WORK/system-files"; then
+    roll_back "The service files could not be written"
+    return 1
+  fi
+  reload_system
+
+  status running "Step 5 of 5: restarting the frame"
+  local restarts
+  restarts="$(unit_value NRestarts)"
+  systemctl reset-failed "$SERVICE" 2>/dev/null || true
+  systemctl restart "$SERVICE" || true
+
   # -- 5. is it really running? ----------------------------------------------
-  status running "Waiting for the frame to start"
-  if wait_until_running "$TO" "$RESTARTS_BEFORE"; then
+  if wait_until_running "$TO" "$restarts"; then
     trap - TERM INT HUP
-    rm -rf "$BACKUP" "$CONFIG_BACKUP"
+    as_user rm -rf "$BACKUP" "$CONFIG_BACKUP"
     if [ "$TO" = "$FROM" ]; then
       status "done" "The frame already had the newest version."
     else
@@ -172,39 +207,76 @@ main() {
 
 settings() {
   USER_NAME="$1"
-  STATE="$HOME/.local/share/picframe3/update"
-  VENV="$HOME/.local/share/picframe3/venv"
-  CONFIG="$HOME/.config/picframe3/config.yaml"
+  # The unit's instance name, and nothing else, says whose frame this is.
+  case "$USER_NAME" in
+    ''|*[!a-z0-9_-]*|-*) echo "update-helper: not a user name: '$USER_NAME'" >&2; return 1 ;;
+  esac
+  USER_HOME="${PICFRAME_UPDATE_HOME:-$(getent passwd "$USER_NAME" | cut -d: -f6)}"
+  if [ -z "$USER_HOME" ] || [ ! -d "$USER_HOME" ]; then
+    echo "update-helper: no home directory for $USER_NAME" >&2
+    return 1
+  fi
+  STATE="$USER_HOME/.local/share/picframe3/update"
+  VENV="$USER_HOME/.local/share/picframe3/venv"
+  CONFIG="$USER_HOME/.config/picframe3/config.yaml"
   SERVICE="picframe3@$USER_NAME.service"
   UPDATE_UNIT="picframe3-update@$USER_NAME.service"
-  INSTALLER_URL="https://raw.githubusercontent.com/sapnho/Digital-Picture-Frame-Pi-2026/main/packaging/install.sh"
+  ARCHIVE="https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/archive/refs/heads/main.tar.gz"
   BACKUP="$VENV.previous"
   CONFIG_BACKUP="$STATE/config.yaml.before-update"
   LOG="$STATE/update.log"
   # How long a new version may take to come up (a first start on a big
-  # library upgrades its index), and how long it must then stay up. Only the
-  # tests change these.
+  # library upgrades its index), and how long it must then stay up. The
+  # PICFRAME_UPDATE_* settings are for the tests.
   WAIT="${PICFRAME_UPDATE_WAIT:-600}"
   SETTLE="${PICFRAME_UPDATE_SETTLE:-20}"
   POLL="${PICFRAME_UPDATE_POLL:-3}"
   DRM="${PICFRAME_UPDATE_DRM:-/sys/class/drm}"
+  SYSROOT="${PICFRAME_UPDATE_SYSROOT:-/}"
+  TMP_BASE="${PICFRAME_UPDATE_TMP:-/var/tmp}"
   FROM=""
   TO=""
-  INSTALLER=""
+  WORK=""
+  USER_WORK=""
+  LOG_WRITER=""
   STARTED="$(date +%s)"
 }
 
-# Which of its six steps the installer has reached, from its own headings
-# ("3/6  picframe3"), as the page should say it: "step 3 of 6: picframe3".
-installer_step() {
-  sed 's/\x1b\[[0-9;]*m//g' "$LOG" 2>/dev/null \
-    | grep -oE '^[1-6]/6  [A-Za-z0-9 ]+' | tail -n 1 \
-    | sed -E 's#^([1-6])/6  (.*)#step \1 of 6: \2#' || true
+# Run something as the frame's user. Root does every single thing in the home
+# directory through this; run by the user itself (--recover, the tests) it is
+# just the command.
+as_user() {
+  if [ "$(id -u)" -eq 0 ] && [ "$USER_NAME" != "root" ]; then
+    runuser -u "$USER_NAME" -- env HOME="$USER_HOME" PATH="$PATH" \
+      LC_ALL=C.UTF-8 PYTHONIOENCODING=utf-8 "$@"
+  else
+    env HOME="$USER_HOME" "$@"
+  fi
 }
 
-# The installed version, as `picframe3 --version` says it: "3.17.0".
+open_log() {
+  exec > >(as_user sh -c 'exec cat >> "$1"' sh "$LOG") 2>&1
+  LOG_WRITER=$!
+}
+
+# Called by the EXIT trap in main.
+# shellcheck disable=SC2329
+cleanup_work() {
+  [ -n "${USER_WORK:-}" ] && as_user rm -rf "$USER_WORK"
+  [ -n "${WORK:-}" ] && rm -rf "$WORK"
+  # Let the log writer finish before the unit ends and systemd clears up
+  # what is left of it, or the last lines ("done …") never reach the file.
+  if [ -n "${LOG_WRITER:-}" ]; then
+    exec >&- 2>&-
+    wait "$LOG_WRITER" 2>/dev/null
+  fi
+  return 0
+}
+
+# The installed version, as `picframe3 --version` says it: "3.18.1". The venv
+# is the user's, so it is asked as the user.
 version_of() {
-  "$VENV/bin/picframe3" --version 2>/dev/null | awk '{print $NF}' | tr -cd '0-9A-Za-z.+-'
+  as_user "$VENV/bin/picframe3" --version 2>/dev/null | awk '{print $NF}' | tr -cd '0-9A-Za-z.+-'
 }
 
 # Whether the kernel sees a connected screen. A Pi with no DRM at all (an
@@ -223,6 +295,14 @@ unit_value() {
   systemctl show -p "$1" --value "$SERVICE" 2>/dev/null || true
 }
 
+# systemd re-reads the units, udev the rules. polkit notices its own.
+reload_system() {
+  systemctl daemon-reload 2>/dev/null || true
+  if command -v udevadm >/dev/null; then
+    udevadm control --reload 2>/dev/null || true
+  fi
+}
+
 # Wait for the frame to say "this version is running" (it writes that once it
 # has its screen and its playlist) and then make sure it is still the same
 # process $SETTLE seconds later. A frame that is still starting -- the same
@@ -237,9 +317,10 @@ wait_until_running() {
   deadline=$(( $(date +%s) + WAIT ))
   case "$restarts_before" in ''|*[!0-9]*) restarts_before=0 ;; esac
   while [ "$(date +%s)" -lt "$deadline" ]; do
-    marker="$(cat "$STATE/running" 2>/dev/null || true)"
+    marker="$(as_user timeout 5 head -c 200 "$STATE/running" 2>/dev/null || true)"
     version="${marker%% *}"
     pid="${marker##* }"
+    pid="${pid//[!0-9]/}"
     main="$(unit_value MainPID)"
     if [ -n "$want" ] && [ "$version" = "$want" ] && [ -n "$pid" ] \
        && [ "$pid" = "$main" ] && [ "$main" != "0" ]; then
@@ -273,46 +354,47 @@ wait_until_running() {
   return 1
 }
 
-# Put the copy back without ever leaving no venv at all: the broken one is
-# moved aside first and deleted only once the copy is in its place.
-restore_files() {
-  if [ -d "$BACKUP" ]; then
-    rm -rf "$VENV.failed"
-    if [ -e "$VENV" ]; then
-      mv "$VENV" "$VENV.failed" || return 1
+# Put the copies in the home directory back without ever leaving no venv at
+# all: the broken one is moved aside first and deleted only once the copy is
+# in its place. Run as the user, by root or by --recover alike.
+restore_home() {
+  as_user sh -c '
+    venv="$1"; backup="$2"; config="$3"; config_backup="$4"
+    if [ -d "$backup" ]; then
+      rm -rf "$venv.failed"
+      if [ -e "$venv" ]; then mv "$venv" "$venv.failed" || exit 1; fi
+      mv "$backup" "$venv" || exit 1
+      rm -rf "$venv.failed"
     fi
-    mv "$BACKUP" "$VENV" || return 1
-    rm -rf "$VENV.failed"
-  fi
-  if [ -f "$CONFIG_BACKUP" ]; then
-    cp -p "$CONFIG_BACKUP" "$CONFIG" && rm -f "$CONFIG_BACKUP"
-  fi
-  return 0
+    if [ -f "$config_backup" ]; then
+      cp -p "$config_backup" "$config" && rm -f "$config_backup"
+    fi
+    exit 0
+  ' sh "$VENV" "$BACKUP" "$CONFIG" "$CONFIG_BACKUP"
 }
 
-# Put the copy back and start the old version again. $2 = "quick" when the
+# Put the copies back and start the old version again. $2 = "quick" when the
 # update is being stopped: no waiting then, the unit has seconds left.
 roll_back() {
-  local reason="$1" how="${2:-}"
+  local reason="$1" how="${2:-}" restarts
   trap - TERM INT HUP
   status running "Going back to ${FROM:-the previous version}"
   echo "rolling back to ${FROM:-the previous version}"
-  sudo -n systemctl stop "$SERVICE" || true
-  if ! restore_files; then
+  systemctl stop "$SERVICE" 2>/dev/null || true
+  if ! restore_home; then
     status failed "$reason, and the previous version could not be put back. Please run the update over SSH."
     return 1
   fi
-  # The new version's setup has already rewritten the service unit, the
-  # permission rules and this helper. The old version writes its own back.
-  if [ "$how" != "quick" ]; then
-    "$VENV/bin/picframe3" --config "$CONFIG" setup --yes --venv-bin "$VENV/bin" \
-      </dev/null >/dev/null 2>&1 || echo "the old version's setup did not finish"
+  if [ -f "$WORK/system-files/manifest.json" ]; then
+    python3 -I "$SRC/src/picframe3/system_files.py" restore \
+      --backup "$WORK/system-files" --root "$SYSROOT" \
+      || echo "the previous system files could not all be put back"
+    reload_system
   fi
-  rm -f "$STATE/running"
-  local restarts
+  as_user rm -f "$STATE/running"
   restarts="$(unit_value NRestarts)"
-  sudo -n systemctl reset-failed "$SERVICE" 2>/dev/null || true
-  sudo -n systemctl start "$SERVICE" || true
+  systemctl reset-failed "$SERVICE" 2>/dev/null || true
+  systemctl start "$SERVICE" || true
   if [ "$how" = "quick" ]; then
     status failed "$reason, so the frame went back to ${FROM:-the previous version}. Nothing of yours was lost."
     return 0
@@ -330,7 +412,9 @@ roll_back() {
 # shellcheck disable=SC2329
 interrupted() {
   trap - TERM INT HUP
-  [ -n "${INSTALLER:-}" ] && kill "$INSTALLER" 2>/dev/null
+  # systemd stops a unit by signalling every process in it at once, the log
+  # writer included, so the log has to be opened again before going back.
+  open_log
   echo "stopped while updating"
   if [ "${CHANGED:-0}" -eq 1 ]; then
     roll_back "The update was stopped before it finished" quick
@@ -340,8 +424,9 @@ interrupted() {
   exit 1
 }
 
-# Run by the frame's own unit before every start. Quiet and quick: it only
-# acts when an update was cut off with nobody left to clean up.
+# Run by the frame's own unit before every start, as the frame's user. Quiet
+# and quick: it only acts when an update was cut off with nobody left to
+# clean up.
 recover() {
   local state active
   [ -f "$STATE/status.json" ] || return 0
@@ -360,7 +445,7 @@ recover() {
     echo
     echo "$(date '+%Y-%m-%d %H:%M:%S') the update was cut off; putting ${FROM:-the previous version} back"
   } >>"$LOG" 2>/dev/null
-  if restore_files; then
+  if restore_home; then
     status failed "The last update was cut off, probably by a restart or a power cut, so the frame went back to ${FROM:-the previous version}. Nothing of yours was lost."
   else
     status failed "The last update was cut off, probably by a restart or a power cut, and the previous version could not be put back. Please run the update over SSH."
@@ -368,16 +453,16 @@ recover() {
   return 0
 }
 
-# Write the status file the settings page reads. Atomic, so the page never
-# reads half a file. The messages are this script's own; the versions are
-# reduced to version characters by version_of.
+# Write the status file the settings page reads, as the user and atomically,
+# so the page never reads half a file. The messages are this script's own;
+# the versions are reduced to version characters by version_of.
 status() {
-  local state="$1" message="$2" tmp="$STATE/status.json.tmp"
+  local state="$1" message="$2"
   message="${message//\\/}"
   message="${message//\"/}"
   printf '{"state": "%s", "from": "%s", "to": "%s", "started": %s, "updated": %s, "message": "%s"}\n' \
-    "$state" "$FROM" "$TO" "${STARTED:-0}" "$(date +%s)" "$message" > "$tmp" \
-    && mv -f "$tmp" "$STATE/status.json"
+    "$state" "$FROM" "$TO" "${STARTED:-0}" "$(date +%s)" "$message" \
+    | as_user sh -c 'cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$STATE/status.json"
 }
 
 main "$@"; exit $?

@@ -343,11 +343,12 @@ running. If that doesn't happen, it puts the copy back and starts the old
 version again. The note tells you how it went, and *What happened?* shows the
 installer's output.
 
-The button appears after you have updated to 3.18.0 once with the command
-above, because that update installs the permission the button needs. It
-also needs `sudo` without a password, which is how Raspberry Pi OS sets up
-the first user. On a frame where `sudo` asks for a password, the update stops
-before it changes anything, and the note says to run the command over SSH.
+The button appears after you have updated once with the command above (to
+3.19.0 or later), because that update installs what the button needs. It
+does not need your password: the update runs as a small system service that
+may do exactly this and nothing else, so it also works on frames set up
+since April 2026, where `sudo` asks for a password. While it runs, the note
+says which of its five steps it is on.
 
 An update will not change the version of Pillow, FastAPI or numpy your frame
 runs on across a major release: every dependency in `pyproject.toml` has an

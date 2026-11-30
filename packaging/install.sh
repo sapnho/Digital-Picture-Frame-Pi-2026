@@ -13,6 +13,10 @@
 #
 #   PICFRAME_YES=1    take every default; never ask (unattended installs)
 #   PICFRAME_SETUP=1  on an update, ask the setup questions again anyway
+#   PICFRAME_ONLY=packages
+#                     only step 1, the system packages, then stop. The
+#                     settings page's Update button runs it this way, as
+#                     root, and does the rest itself.
 #   PICFRAME_LOCALES="sv_SE da_DK"
 #                     date languages to build besides the one in the config
 #                     (nothing else is built). Only the frame's dates use
@@ -93,9 +97,12 @@ run_step() {
 # Normally run as the ordinary user, escalating with sudo where needed. Running
 # the whole thing as root also works (some people do), in which case sudo is
 # simply not used.
+ONLY_PACKAGES=""
+[ "${PICFRAME_ONLY:-}" = "packages" ] && ONLY_PACKAGES=1
 if [ "$(id -u)" -eq 0 ]; then
   SUDO=""
-  [ -z "${SUDO_USER:-}" ] && warn "running as root; the frame will run as root too"
+  [ -z "${SUDO_USER:-}" ] && [ -z "$ONLY_PACKAGES" ] \
+    && warn "running as root; the frame will run as root too"
 elif command -v sudo >/dev/null; then
   SUDO="sudo"
 else
@@ -157,7 +164,9 @@ trap cleanup EXIT
 UPDATE=0
 OLD_VERSION=""
 WAS_RUNNING=0
-if [ -x "$VENV/bin/picframe3" ] && OLD_VERSION="$("$VENV/bin/picframe3" --version 2>/dev/null)"; then
+# Not in packages-only mode: that runs as root for the Update button, and
+# root must not run anything out of a venv.
+if [ -z "$ONLY_PACKAGES" ] && [ -x "$VENV/bin/picframe3" ] && OLD_VERSION="$("$VENV/bin/picframe3" --version 2>/dev/null)"; then
   UPDATE=1
   if command -v systemctl >/dev/null && \
      systemctl is-active --quiet "picframe3@$RUN_USER" 2>/dev/null; then
@@ -165,7 +174,9 @@ if [ -x "$VENV/bin/picframe3" ] && OLD_VERSION="$("$VENV/bin/picframe3" --versio
   fi
 fi
 
-if [ "$UPDATE" -eq 1 ]; then
+if [ -n "$ONLY_PACKAGES" ]; then
+  bold "picframe3 system packages"
+elif [ "$UPDATE" -eq 1 ]; then
   bold "picframe3 updater"
   echo "   installed  $OLD_VERSION"
   echo "   updating from $SOURCE_DESC"
@@ -173,7 +184,7 @@ else
   bold "picframe3 installer"
   echo "   installing $SOURCE_DESC"
 fi
-echo "   for user   $RUN_USER"
+[ -z "$ONLY_PACKAGES" ] && echo "   for user   $RUN_USER"
 echo
 # The first minutes print almost nothing: apt refreshes its package lists and
 # installs quietly, and on a fresh Pi that alone can take several minutes. A
@@ -228,6 +239,11 @@ OPTIONAL_PACKAGES=(
 )
 PACKAGES=("${REQUIRED_PACKAGES[@]}" "${OPTIONAL_PACKAGES[@]}")
 if command -v apt-get >/dev/null; then
+  # An earlier install that was stopped in the middle (a power cut, an update
+  # that ran out of time) leaves dpkg half-way, and apt then refuses every
+  # install until it is finished. Finishing it first costs nothing otherwise.
+  run_step "finishing any interrupted package installs" $SUDO dpkg --configure -a \
+    || warn "dpkg reported a problem; apt will say more below"
   run_step "refreshing the package lists" $SUDO apt-get update \
     || die "apt could not refresh its package lists. Is the Pi online? Try again in a minute."
   if run_step "installing ${#PACKAGES[@]} system packages" \
@@ -270,6 +286,11 @@ else
   warn "${PACKAGES[*]}"
 fi
 
+if [ -n "$ONLY_PACKAGES" ]; then
+  INSTALL_OK=1
+  exit 0
+fi
+
 # ------------------------------------------------------------------ 2. groups
 step "2/6  Permissions"
 # video + render: the DRM device.  input: keyboard and touchscreen, which are
@@ -277,7 +298,14 @@ step "2/6  Permissions"
 # The tick has to depend on the result. Printed unconditionally it told the
 # owner the permissions were in place while the frame went on to fail with
 # "permission denied" on /dev/dri/card0 and nothing to connect the two.
-if $SUDO usermod -aG video,render,input "$RUN_USER" 2>/dev/null; then
+#
+# Already a member (every update after the first install): say so, and do
+# not tell the owner to reboot for nothing.
+IN_GROUPS=" $(id -nG "$RUN_USER" 2>/dev/null) "
+if [[ "$IN_GROUPS" == *" video "* && "$IN_GROUPS" == *" render "* \
+      && "$IN_GROUPS" == *" input "* ]]; then
+  ok "$RUN_USER is in video, render and input"
+elif $SUDO usermod -aG video,render,input "$RUN_USER" 2>/dev/null; then
   ok "$RUN_USER is in video, render and input"
   warn "group membership only takes effect after a reboot (or a fresh login)"
 else

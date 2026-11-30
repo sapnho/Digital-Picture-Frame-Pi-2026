@@ -1089,10 +1089,9 @@ def _rule_for(user: str, name: str) -> str:
     means, and a blanket replace would rewrite the explanation into an example
     that no longer explains anything.
     """
-    return "".join(
-        line if line.lstrip().startswith("//") else line.replace("@USER@", user)
-        for line in packaged(name).splitlines(keepends=True)
-    )
+    from .system_files import with_user
+
+    return with_user(packaged(name), user)
 
 
 def install_sync_support(user: str) -> bool:
@@ -1121,6 +1120,9 @@ def install_sync_support(user: str) -> bool:
             ok = False
     if shutil.which("systemctl"):
         run_root(["systemctl", "daemon-reload"])
+    # Never the rule without the units it names (see 60-picframe3-syncthing.rules).
+    if not ok:
+        return False
     if os.path.isdir("/etc/polkit-1") or shutil.which("pkaction"):
         if not write_as_root(_rule_for(user, "60-picframe3-syncthing.rules"),
                              SYNC_POLKIT_RULE):
@@ -1150,6 +1152,12 @@ def install_update_support(user: str) -> bool:
         ok = False
     if shutil.which("systemctl"):
         run_root(["systemctl", "daemon-reload"])
+    # Never the rule without the unit: a rule naming a unit that has no file
+    # of its own would let the frame's user create a transient unit of that
+    # name, with a command of its choosing, as root.
+    if not ok:
+        say(f"{YELLOW}   ! Updates will have to be run over SSH.{RESET}")
+        return False
     if os.path.isdir("/etc/polkit-1") or shutil.which("pkaction"):
         if not write_as_root(_rule_for(user, "65-picframe3-update.rules"),
                              UPDATE_POLKIT_RULE):
@@ -1173,10 +1181,9 @@ def _service_unit(user: str, venv_bin: Path | None) -> str:
     # Only the ExecStart line, not the whole file: the comments above it name
     # the placeholder, and a blanket replace would rewrite those too and leave
     # an explanation that no longer explains anything.
-    return "".join(
-        line.replace("@EXEC@", executable) if line.startswith("ExecStart=") else line
-        for line in packaged("picframe3.service").splitlines(keepends=True)
-    )
+    from .system_files import with_exec
+
+    return with_exec(packaged("picframe3.service"), executable)
 
 
 #: Kernel parameters a picture frame wants: never blank the console, no

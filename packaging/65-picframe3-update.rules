@@ -1,11 +1,13 @@
 // Lets the picture frame start its own update -- and nothing else.
 //
 // The Update button on the settings page starts picframe3-update@<user>, a
-// fixed oneshot unit that runs the installer as the frame's own user and
-// puts the old version back if the new one does not start. The frame's unit
-// runs with NoNewPrivileges=yes, so it has no other way to start anything;
-// this rule names exactly one unit for exactly one user. No other unit, no
-// other user, no stopping or editing anything.
+// fixed oneshot unit that updates this user's frame from GitHub and puts the
+// old version back if the new one does not start. It runs as root, from a
+// root-owned helper that touches the home directory only as the user and never
+// runs the frame's own (user-writable) code as root. The frame's unit runs
+// with NoNewPrivileges=yes, so it has no other way to start anything; this
+// rule names exactly one unit for exactly one user, and only "start". No other
+// unit, no other user, no stopping or editing anything.
 //
 // Installed by 'picframe3 setup' as
 // /etc/polkit-1/rules.d/65-picframe3-update.rules with @USER@ replaced.

@@ -191,9 +191,13 @@ def test_status_survives_a_syncthing_that_will_not_answer(config, monkeypatch, t
 
 # -- the permission files ---------------------------------------------------
 
-def test_the_polkit_rule_names_only_the_three_units_it_should():
+def test_the_polkit_rule_names_only_the_two_units_it_should():
     rule = _rule_for("pi", "60-picframe3-syncthing.rules")
-    assert '"syncthing@pi.service"' in rule
+    # Not Syncthing's own unit: on a frame without Syncthing it has no file,
+    # and a rule for it would let the frame create a transient root unit.
+    code = "".join(line for line in rule.splitlines(True)
+                   if not line.lstrip().startswith("//"))
+    assert '"syncthing@pi.service"' not in code
     assert '"picframe3-syncthing-on@pi.service"' in rule
     assert '"picframe3-syncthing-off@pi.service"' in rule
     assert 'subject.user !== "pi"' in rule
