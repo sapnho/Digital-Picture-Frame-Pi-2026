@@ -460,8 +460,11 @@ echo 0 > "$FAKE/mainpid"
 echo activating > "$FAKE/activestate"
 echo 5 > "$FAKE/nrestarts"
 """,
-    # Takes long enough to be stopped halfway.
+    # Takes long enough to be stopped halfway, saying which step it is on the
+    # way the real one does (bold headings).
     "slow": """
+printf '\\n\\033[1m%s\\033[0m\\n' "1/6  System packages"
+printf '\\n\\033[1m%s\\033[0m\\n' "3/6  picframe3"
 printf '#!/usr/bin/env bash\\necho "picframe3 3.18.0-half"\\n' > "$HOME/.local/share/picframe3/venv/bin/picframe3"
 touch "$FAKE/installer-started"
 sleep 30
@@ -612,6 +615,23 @@ def test_an_update_stopped_halfway_goes_back(fake_frame):
     assert version == "picframe3 3.17.0"
     assert "stopped before it finished" in status["message"]
     assert status["state"] == "failed"
+
+
+def test_the_page_is_told_which_installer_step_is_running(fake_frame):
+    import signal
+
+    process = fake_frame.start("slow")
+    status_file = fake_frame.state / "status.json"
+
+    def says_step_3():
+        try:
+            return "step 3 of 6: picframe3" in json.loads(status_file.read_text())["message"]
+        except (OSError, ValueError, KeyError):
+            return False
+
+    assert _wait_for(says_step_3, 20)
+    os.killpg(process.pid, signal.SIGTERM)
+    process.wait(timeout=30)
 
 
 def test_an_update_cut_off_by_a_power_cut_is_undone_before_the_next_start(fake_frame):

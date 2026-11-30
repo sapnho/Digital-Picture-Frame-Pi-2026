@@ -126,7 +126,23 @@ main() {
   echo
   # Fed on stdin, exactly as `curl … | bash`: the installer then fetches the
   # source from GitHub itself rather than looking around the disk for one.
-  if ! PICFRAME_YES=1 bash -s < "$WORK/install.sh"; then
+  #
+  # In the background, so that the settings page can be told which of the
+  # installer's six steps it is on while it works.
+  local seen="" step code
+  PICFRAME_YES=1 bash -s < "$WORK/install.sh" &
+  INSTALLER=$!
+  while kill -0 "$INSTALLER" 2>/dev/null; do
+    step="$(installer_step)"
+    if [ -n "$step" ] && [ "$step" != "$seen" ]; then
+      seen="$step"
+      status running "Installing the new version, $step"
+    fi
+    sleep "$POLL"
+  done
+  if wait "$INSTALLER"; then code=0; else code=$?; fi
+  INSTALLER=""
+  if [ "$code" -ne 0 ]; then
     echo
     echo "The installer stopped with an error."
     roll_back "The installer stopped with an error"
@@ -174,7 +190,16 @@ settings() {
   DRM="${PICFRAME_UPDATE_DRM:-/sys/class/drm}"
   FROM=""
   TO=""
+  INSTALLER=""
   STARTED="$(date +%s)"
+}
+
+# Which of its six steps the installer has reached, from its own headings
+# ("3/6  picframe3"), as the page should say it: "step 3 of 6: picframe3".
+installer_step() {
+  sed 's/\x1b\[[0-9;]*m//g' "$LOG" 2>/dev/null \
+    | grep -oE '^[1-6]/6  [A-Za-z0-9 ]+' | tail -n 1 \
+    | sed -E 's#^([1-6])/6  (.*)#step \1 of 6: \2#' || true
 }
 
 # The installed version, as `picframe3 --version` says it: "3.17.0".
@@ -305,6 +330,7 @@ roll_back() {
 # shellcheck disable=SC2329
 interrupted() {
   trap - TERM INT HUP
+  [ -n "${INSTALLER:-}" ] && kill "$INSTALLER" 2>/dev/null
   echo "stopped while updating"
   if [ "${CHANGED:-0}" -eq 1 ]; then
     roll_back "The update was stopped before it finished" quick

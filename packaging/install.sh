@@ -36,6 +36,60 @@ ok()    { printf '   \033[32m✓\033[0m %s\n' "$*"; }
 warn()  { printf '   \033[33m!\033[0m %s\n' "$*"; }
 die()   { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
+# Everything the slow steps print goes here rather than to the screen; the
+# screen gets one line per step that says what is happening. Kept when the
+# install fails, so the full story is there to read.
+LOGFILE="$(mktemp "${TMPDIR:-/tmp}/picframe3-install.XXXXXX")"
+INSTALL_OK=0
+
+clock() { printf '%d:%02d' $(( $1 / 60 )) $(( $1 % 60 )); }
+
+# What the step in progress is busy with right now, from its own output:
+# "Collecting Pillow", "Unpacking libegl1", "Get:12 http://deb.debian.org …".
+activity() {
+  tail -n 30 "$LOGFILE" 2>/dev/null \
+    | grep -E '^ *(Collecting|Downloading|Building|Installing|Get:[0-9]+|Unpacking|Setting up|Selecting|Processing)' \
+    | tail -n 1 | sed 's/^ *//' | tr -s ' ' | cut -c1-48 || true
+}
+
+# Run one slow step and show that it is moving. The installer used to go
+# quiet for minutes at a time (apt, pip, rebuilding the date languages), and
+# silence on a Pi is what makes people reach for Ctrl-C. On a terminal this is
+# one line that counts up and names what the step is on; anywhere else -- the
+# settings page's Update button keeps a log -- a line every 30 seconds.
+run_step() {
+  local label="$1" start=$SECONDS elapsed shown=0 pid code=0 line cols now first
+  shift
+  echo "== $label" >>"$LOGFILE"
+  first=$(( $(wc -l <"$LOGFILE") + 1 ))
+  "$@" >>"$LOGFILE" 2>&1 &
+  pid=$!
+  cols="$(tput cols 2>/dev/null || echo 80)"
+  [ "$cols" -gt 20 ] 2>/dev/null || cols=80
+  while kill -0 "$pid" 2>/dev/null; do
+    elapsed=$(( SECONDS - start ))
+    if [ -t 1 ]; then
+      line="   $label… $(clock "$elapsed")"
+      now="$(activity)"
+      [ -n "$now" ] && line="$line  · $now"
+      printf '\r\033[K%s' "${line:0:$((cols - 1))}"
+    elif [ $(( elapsed - shown )) -ge 30 ]; then
+      shown=$elapsed
+      echo "   $label… still working ($(clock "$elapsed"))"
+    fi
+    sleep 1
+  done
+  if wait "$pid"; then code=0; else code=$?; fi
+  [ -t 1 ] && printf '\r\033[K'
+  if [ "$code" -eq 0 ]; then
+    ok "$label ($(clock $(( SECONDS - start ))))"
+  else
+    warn "$label stopped with an error after $(clock $(( SECONDS - start ))). Its last lines:"
+    tail -n "+$first" "$LOGFILE" | tail -n 15 | sed 's/^/      /'
+  fi
+  return "$code"
+}
+
 # Normally run as the ordinary user, escalating with sudo where needed. Running
 # the whole thing as root also works (some people do), in which case sudo is
 # simply not used.
@@ -88,6 +142,12 @@ WORKDIR=""
 # explicit `return 0` a completely successful install ended with `exit 1`.
 cleanup() {
   [ -n "$WORKDIR" ] && rm -rf "$WORKDIR"
+  [ -n "${SUDO_KEEPALIVE:-}" ] && kill "$SUDO_KEEPALIVE" 2>/dev/null
+  if [ "$INSTALL_OK" -eq 1 ]; then
+    rm -f "$LOGFILE"
+  elif [ -s "$LOGFILE" ]; then
+    printf '\n   Everything the installer did is in %s\n' "$LOGFILE" >&2
+  fi
   return 0
 }
 trap cleanup EXIT
@@ -118,8 +178,25 @@ echo
 # The first minutes print almost nothing: apt refreshes its package lists and
 # installs quietly, and on a fresh Pi that alone can take several minutes. A
 # user reported exactly that silence as "did it freeze?", so say it up front.
-echo "   Initializing — the whole install can take several minutes on a Pi."
-echo "   Some steps stay quiet for a while; that is normal, nothing has frozen."
+echo "   The whole install can take several minutes on a Pi. Each slow step"
+echo "   shows what it is doing and how long it has been at it."
+
+# The password, once, before anything starts. It used to be asked in the
+# middle of step 1, right under "this can take a few minutes with no further
+# output", which looked exactly like a hang.
+if [ -n "$SUDO" ] && ! sudo -n true 2>/dev/null; then
+  echo
+  echo "   picframe3 needs your password once, for the system packages and the"
+  echo "   frame's service. (Nothing appears while you type; that is normal.)"
+  sudo -v || die "sudo did not accept the password"
+fi
+# ...and kept fresh, so a slow pip on a Pi 4 never ends in a second prompt
+# halfway through.
+SUDO_KEEPALIVE=""
+if [ -n "$SUDO" ]; then
+  ( while kill -0 "$$" 2>/dev/null; do sudo -n true 2>/dev/null; sleep 50; done ) &
+  SUDO_KEEPALIVE=$!
+fi
 
 # ---------------------------------------------------------------- 1. packages
 step "1/6  System packages"
@@ -151,11 +228,11 @@ OPTIONAL_PACKAGES=(
 )
 PACKAGES=("${REQUIRED_PACKAGES[@]}" "${OPTIONAL_PACKAGES[@]}")
 if command -v apt-get >/dev/null; then
-  echo "   refreshing the package lists and installing system packages…"
-  echo "   (this can take a few minutes with no further output)"
-  $SUDO apt-get update -qq
-  if $SUDO apt-get install -y --no-install-recommends "${PACKAGES[@]}" >/dev/null 2>&1; then
-    ok "${#PACKAGES[@]} packages present"
+  run_step "refreshing the package lists" $SUDO apt-get update \
+    || die "apt could not refresh its package lists. Is the Pi online? Try again in a minute."
+  if run_step "installing ${#PACKAGES[@]} system packages" \
+       $SUDO apt-get install -y --no-install-recommends "${PACKAGES[@]}"; then
+    :
   else
     # Package names drift between Debian releases. Rather than fail the whole
     # install because one name changed, take them one at a time and say which
@@ -163,7 +240,9 @@ if command -v apt-get >/dev/null; then
     warn "installing one at a time to find out which name this release uses"
     MISSING=()
     for pkg in "${PACKAGES[@]}"; do
-      $SUDO apt-get install -y --no-install-recommends "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+      echo "      $pkg"
+      $SUDO apt-get install -y --no-install-recommends "$pkg" </dev/null >>"$LOGFILE" 2>&1 \
+        || MISSING+=("$pkg")
     done
     MISSING_REQUIRED=()
     MISSING_OPTIONAL=()
@@ -251,13 +330,16 @@ fi
 # on a Pi that is minutes of apparent silence, and silence is what makes
 # someone reach for Ctrl-C. --progress-bar off keeps the log readable when it
 # is not a terminal, which is every unattended and piped install.
-echo "   installing Python packages — several minutes on a Pi, mostly downloads…"
-"$VENV/bin/pip" install --progress-bar off --upgrade pip wheel
+run_step "updating pip" "$VENV/bin/pip" install --progress-bar off --upgrade pip wheel \
+  || die "pip could not update itself. Is the Pi online?"
 if [ -d "$SOURCE" ]; then
-  "$VENV/bin/pip" install --progress-bar off --upgrade "${SOURCE}[all]"
+  TARGET="${SOURCE}[all]"
 else
-  "$VENV/bin/pip" install --progress-bar off --upgrade "$SOURCE"
+  TARGET="$SOURCE"
 fi
+run_step "installing picframe3 and its Python packages" \
+  "$VENV/bin/pip" install --progress-bar off --upgrade "$TARGET" \
+  || die "installing the Python packages failed; the last lines are above."
 $SUDO ln -sfn "$VENV/bin/picframe3" "$SHIM"
 ok "$("$VENV/bin/picframe3" --version) installed, 'picframe3' on your PATH"
 
@@ -267,8 +349,10 @@ if [ "$UPDATE" -eq 1 ] && [ -z "${PICFRAME_SETUP:-}" ]; then
   # An update must not re-interrogate someone who already answered. --yes
   # here reads the existing config, writes it straight back, and refreshes the
   # systemd unit so a renamed option or a moved venv takes effect.
-  "$SHIM" --config "$CONFIG" setup --yes --venv-bin "$VENV/bin" >/dev/null
-  ok "$CONFIG untouched; service unit, system rules and date languages refreshed"
+  run_step "refreshing the service, permissions and date languages" \
+    "$SHIM" --config "$CONFIG" setup --yes --venv-bin "$VENV/bin" \
+    || die "setup stopped with an error; the last lines are above."
+  ok "$CONFIG untouched"
   echo "   Run 'picframe3 setup' to change any of your answers."
 elif [ -n "${PICFRAME_YES:-}" ]; then
   step "4/6  Setting it up"
@@ -289,6 +373,7 @@ step "5/6  The running frame"
 if [ "$WAS_RUNNING" -eq 1 ]; then
   # It was running the old code a moment ago, and nothing picks up new Python
   # without a restart -- otherwise the owner upgrades and sees no change.
+  echo "   restarting the frame…"
   $SUDO systemctl restart "picframe3@$RUN_USER"
   sleep 2
   if systemctl is-active --quiet "picframe3@$RUN_USER"; then
@@ -308,6 +393,7 @@ step "6/6  Checking"
 
 echo
 NEW_VERSION="$("$VENV/bin/picframe3" --version 2>/dev/null || echo picframe3)"
+INSTALL_OK=1
 if [ "$UPDATE" -eq 1 ]; then
   bold "Updated: $OLD_VERSION → $NEW_VERSION"
 else
