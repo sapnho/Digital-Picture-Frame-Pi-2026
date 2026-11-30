@@ -64,6 +64,25 @@ except ImportError:  # pragma: no cover - optional dependency
 # nothing and keeps "add to home screen" working on the phone.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
+if HAVE_FASTAPI:
+    class _WebPage(StaticFiles):
+        """The web interface's own files, always checked with the frame first.
+
+        Without a Cache-Control header a browser guesses how long to keep
+        style.css and app.js on its own (a tenth of their age, by the rules
+        browsers follow), so after an update a phone or laptop could go on
+        drawing the page with last week's stylesheet for days -- the preview
+        then crops pictures exactly as it did before the fix for issue #3,
+        which is what issue #17 looks like.  ``no-cache`` keeps the copy but
+        asks first; an unchanged file costs a 304 and no bytes.
+        """
+
+        def file_response(self, *args, **kwargs):
+            response = super().file_response(*args, **kwargs)
+            response.headers["Cache-Control"] = "no-cache"
+            return response
+
+
 WEB_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 THUMB_SIZE = (480, 480)
 
@@ -1009,7 +1028,7 @@ class HttpServer:
             return {"ok": True, "action": command.action.value}
 
         if os.path.isdir(WEB_ROOT):
-            api.mount("/", StaticFiles(directory=WEB_ROOT, html=True), name="web")
+            api.mount("/", _WebPage(directory=WEB_ROOT, html=True), name="web")
         else:  # pragma: no cover
             _log.warning("web assets missing at %s", WEB_ROOT)
         return api

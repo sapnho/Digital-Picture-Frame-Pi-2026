@@ -77,9 +77,7 @@ def test_setup_on_an_installed_frame_puts_missing_rules_back(tmp_path, monkeypat
     target = _config_file(tmp_path)
     monkeypatch.setattr(wizard, "_tty", lambda: True)
     monkeypatch.setattr(wizard, "samba_configured", lambda: False)
-    monkeypatch.setattr(wizard.os.path, "exists",
-                        lambda path, _real=wizard.os.path.exists:
-                        False if "polkit-1" in str(path) else _real(path))
+    monkeypatch.setattr(wizard, "rule_on_disk", lambda path: False)
     _answers(monkeypatch, "")
 
     assert wizard.run(str(target)) == 0
@@ -90,9 +88,7 @@ def test_setup_leaves_rules_alone_that_are_there(tmp_path, monkeypatch, _no_rule
     target = _config_file(tmp_path)
     monkeypatch.setattr(wizard, "_tty", lambda: True)
     monkeypatch.setattr(wizard, "samba_configured", lambda: False)
-    monkeypatch.setattr(wizard.os.path, "exists",
-                        lambda path, _real=wizard.os.path.exists:
-                        True if "polkit-1" in str(path) else _real(path))
+    monkeypatch.setattr(wizard, "rule_on_disk", lambda path: True)
     _answers(monkeypatch, "")
 
     assert wizard.run(str(target)) == 0

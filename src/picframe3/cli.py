@@ -632,12 +632,20 @@ def _polkit_knows(action_id: str) -> bool:
         return False
 
 
+_RULES_HIDDEN = ("only root may look into /etc/polkit-1/rules.d",
+                 "check with:  sudo ls /etc/polkit-1/rules.d")
+
+
 def _power_off_permission() -> tuple[bool, str, str]:
     """Can the frame really power the Pi off when the button is pressed?"""
-    rule = "/etc/polkit-1/rules.d/55-picframe3-power.rules"
-    if os.path.exists(rule) and _polkit_knows("org.freedesktop.login1.power-off"):
+    from .wizard import POWER_POLKIT_RULE, rule_on_disk
+
+    have_rule = rule_on_disk(POWER_POLKIT_RULE)
+    if have_rule and _polkit_knows("org.freedesktop.login1.power-off"):
         return True, "polkit rule installed and polkit knows the action", ""
-    if not os.path.exists(rule):
+    if have_rule is None:
+        return (False, *_RULES_HIDDEN)
+    if not have_rule:
         return (False, "polkit rule missing",
                 "run 'picframe3 setup' to install it. Without it the Shutdown "
                 "button reports that it could not power the Pi off.")
@@ -653,12 +661,15 @@ def _repair_permission() -> tuple[bool, str, str]:
     is what ``_polkit_knows`` asks about; doctor used to report a tick for a
     rule nothing would ever read.
     """
-    rule = "/etc/polkit-1/rules.d/50-picframe3-network.rules"
-    have_rule = os.path.exists(rule)
+    from .wizard import POLKIT_RULE, rule_on_disk
+
+    have_rule = rule_on_disk(POLKIT_RULE)
     have_polkit = _polkit_knows("org.freedesktop.NetworkManager.network-control")
 
     if have_rule and have_polkit:
         return True, "polkit rule installed and polkit knows the action", ""
+    if have_rule is None:
+        return (False, *_RULES_HIDDEN)
     if not have_rule:
         return (False, "polkit rule missing",
                 "run 'picframe3 setup' to install it, or set "
@@ -851,6 +862,7 @@ def cmd_uninstall(args) -> int:
         SYNC_ON_UNIT,
         SYNC_POLKIT_RULE,
         UDEV_RULE,
+        rule_on_disk,
         run_root,
         say,
         write_as_root,
@@ -863,10 +875,12 @@ def cmd_uninstall(args) -> int:
     run_root(["systemctl", "daemon-reload"])
     say(f"stopped and removed {name}")
 
-    if os.path.exists(POLKIT_RULE):
+    # rule_on_disk, not os.path.exists: polkit's rules folder is closed to
+    # this user, so exists() said False and the rules stayed behind.
+    if rule_on_disk(POLKIT_RULE) is not False:
         run_root(["rm", "-f", POLKIT_RULE])
         say(f"removed {POLKIT_RULE} (permission to mend the network)")
-    if os.path.exists(POWER_POLKIT_RULE):
+    if rule_on_disk(POWER_POLKIT_RULE) is not False:
         run_root(["rm", "-f", POWER_POLKIT_RULE])
         say(f"removed {POWER_POLKIT_RULE} (permission to power the Pi off)")
     if os.path.exists(UDEV_RULE):
@@ -880,7 +894,7 @@ def cmd_uninstall(args) -> int:
     # this uninstaller did not necessarily install is not its to remove.
     leftovers = [path for path in (SYNC_POLKIT_RULE, SYNC_ON_UNIT,
                                   SYNC_OFF_UNIT, SYNC_HELPER)
-                 if os.path.exists(path)]
+                 if rule_on_disk(path) is not False]
     if leftovers:
         run_root(["rm", "-f", *leftovers])
         run_root(["systemctl", "daemon-reload"])

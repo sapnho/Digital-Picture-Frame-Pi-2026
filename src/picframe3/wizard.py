@@ -272,6 +272,35 @@ def write_as_root(text: str, destination: str, *, mode: str | None = "0644") -> 
         Path(tmp).unlink(missing_ok=True)
 
 
+def rule_on_disk(path: str) -> bool | None:
+    """Whether a rule file is on disk, asked so that the answer can be trusted.
+
+    Debian's polkitd makes ``/etc/polkit-1/rules.d`` root:polkitd 0750, so the
+    frame's own user cannot look inside it at all.  ``os.path.exists`` then
+    says False for a rule that is there, and doctor reported "polkit rule
+    missing" on every frame however often setup wrote it (issue #7).  When the
+    folder is closed, root is asked instead -- with ``sudo -n``, so never a
+    password prompt.  None means nobody could tell.
+    """
+    try:
+        os.stat(path)
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except PermissionError:
+        pass
+    command = ["sh", "-c", 'if [ -e "$1" ]; then echo present; else echo absent; fi',
+               "sh", path]
+    if os.geteuid() != 0:
+        command = ["sudo", "-n", *command]
+    try:
+        answer = subprocess.run(command, capture_output=True, text=True,
+                                timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {"present": True, "absent": False}.get(answer)
+
+
 def missing_groups(user: str) -> list[str]:
     try:
         member_of = {g.gr_name for g in grp.getgrall() if user in g.gr_mem}
@@ -1034,11 +1063,13 @@ def restore_missing_rules(user: str) -> None:
     """Write whichever of the two permission rules is not on disk yet.
 
     Quiet when both are there, so running `picframe3 setup` to change the
-    interval does not ask for a sudo password for nothing.
+    interval does not ask for a sudo password for nothing.  A rule nobody
+    could see is written again: that costs one sudo, a missing rule costs the
+    Shutdown button.
     """
-    if not os.path.exists(POLKIT_RULE):
+    if rule_on_disk(POLKIT_RULE) is not True:
         install_network_rule(user)
-    if not os.path.exists(POWER_POLKIT_RULE):
+    if rule_on_disk(POWER_POLKIT_RULE) is not True:
         install_power_rule(user)
 
 

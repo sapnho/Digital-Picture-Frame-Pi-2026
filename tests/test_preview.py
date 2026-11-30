@@ -505,3 +505,16 @@ def test_a_chunked_body_cannot_walk_past_the_size_limit():
     reply = client.post("/api/command", content=iter([b'{"action":"next"}']),
                         headers={"content-type": "application/json"})
     assert reply.status_code == 411
+
+
+@pytest.mark.parametrize("page", ["/", "/index.html", "/style.css", "/app.js"])
+def test_the_page_itself_is_checked_with_the_frame_after_an_update(page):
+    """Issue #17: a browser kept a pre-3.16.0 style.css after the update, and
+    the preview cropped pictures the way it did before the fix for #3."""
+    client = _client({})
+    reply = client.get(page)
+    assert reply.status_code == 200
+    assert reply.headers["cache-control"] == "no-cache"
+
+    again = client.get(page, headers={"If-None-Match": reply.headers["etag"]})
+    assert again.status_code == 304, "an unchanged file still costs nothing"
