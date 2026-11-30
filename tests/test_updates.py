@@ -668,14 +668,19 @@ def test_recovery_does_nothing_on_an_ordinary_start(fake_frame):
     assert not (fake_frame.state / "status.json").exists()
 
 
-def test_the_frames_unit_runs_the_recovery_before_every_start():
+def test_the_frames_unit_runs_the_recovery_before_every_start(tmp_path):
     unit = (PACKAGING / "picframe3.service").read_text()
     assert ("ExecStartPre=-/usr/local/lib/picframe3/update-helper --recover %i"
             in unit)
     from picframe3 import wizard
 
-    written = wizard._service_unit("pi", Path("/opt/venv/bin"))
-    assert "ExecStart=/opt/venv/bin/picframe3 run" in written
+    # A venv that exists: for a path that does not, _service_unit falls back to
+    # whatever picframe3 is on the PATH, and on CI there is one.
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "picframe3").write_text("#!/bin/sh\n")
+    written = wizard._service_unit("pi", venv_bin)
+    assert f"ExecStart={venv_bin}/picframe3 run" in written
     assert "ExecStartPre=-/usr/local/lib/picframe3/update-helper --recover %i" in written
 
 
