@@ -244,6 +244,13 @@ main { padding: clamp(16px, 4vw, 32px); max-width: 1280px; margin: 0 auto; }
   background: var(--panel); border: 1px solid var(--line);
   padding: 3px 9px;
 }
+/* An assistant's tag: the same chip, dashed, with its own way off. */
+.chips li.ai-tag { border-style: dashed; display: inline-flex; align-items: center; gap: 6px; }
+.chips li.ai-tag button {
+  font: inherit; line-height: 1; cursor: pointer; padding: 0 2px;
+  background: none; border: 0; color: var(--muted);
+}
+.chips li.ai-tag button:hover { color: var(--text); }
 
 .controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0; }
 .btn {

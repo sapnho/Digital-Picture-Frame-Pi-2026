@@ -153,6 +153,14 @@ class ConfigApplier:
             level = str(self.frame.config.logging.level).upper()
             logging.getLogger().setLevel(getattr(logging, level, logging.INFO))
 
+    def _on_mcp(self, key: str) -> None:
+        # Whether the filter looks at AI tags changes what it selects, so the
+        # playlist is rebuilt at once rather than at the next filter change.
+        frame = self.frame
+        if key.endswith("use_ai_tags") and frame.playlist is not None:
+            frame.playlist.use_ai_tags = bool(frame.config.mcp.use_ai_tags)
+            frame.playlist.refresh()
+
     def _on_updates(self, key: str) -> None:
         self.frame.updates.enabled = bool(self.frame.config.updates.check)
 

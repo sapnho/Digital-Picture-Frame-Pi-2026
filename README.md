@@ -126,6 +126,10 @@ the Pi and nothing to rebuild when Mesa updates.
   library, skip, pause, filter and change settings, through the same door and
   with the same refusals as the web page. Off by default; removing, restarting
   and shutting down need a second switch, and emptying the trash is never offered
+- **Tagging by an AI assistant** — ask Claude to *tag the new pictures on my
+  frame* and it looks at them twenty at a time and tags them in your languages,
+  so the tag filter finds *Strand*, *beach* or *plage*. The tags live in the
+  frame's index, apart from your own and never in the files
 - **Screenshots of the frame itself** — it reads its own framebuffer back, so
   what is on the wall can be captured with `curl` or one button in the web UI
 - Keyboard, touchscreen gestures, mouse, and GPIO buttons — read from evdev, so

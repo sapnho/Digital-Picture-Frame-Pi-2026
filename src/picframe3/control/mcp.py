@@ -72,8 +72,42 @@ INSTRUCTIONS = (
     "panel shows, mat and caption included. Library ids from search_library are "
     "what show_picture takes. Filters narrow which pictures the slideshow draws "
     "from; preview_filters counts a filter without applying it. Settings use "
-    "dotted keys such as slideshow.interval; get_settings lists them."
+    "dotted keys such as slideshow.interval; get_settings lists them. "
+    "To tag the pictures (\"tag the new pictures on my frame\"), call "
+    "tagging_status, then next_untagged_batch and save_tags in turn; the "
+    "tags then work in the tag filter and in search_library, in every "
+    "language they were named in."
 )
+
+#: What an assistant is told with every contact sheet, so tagging comes out
+#: the same whatever the person happened to type.  ``{languages}`` and
+#: ``{example}`` are filled in from the frame's settings.
+TAGGING_RULES = (
+    "Look at the numbered contact sheet. For every cell give 3 to 8 tags for "
+    "what is plainly in the picture: the kind of place or scene (beach, "
+    "mountains, city, garden, restaurant), notable things and animals (dog, "
+    "boat, cake, flowers), the occasion when it is obvious (birthday, wedding, "
+    "Christmas), season or weather when it stands out (snow, sunset), and "
+    "people, portrait or group when there are people. Use concrete nouns; no "
+    "judgements such as 'beautiful', no camera terms, no colours unless they "
+    "are the subject. Never guess who a person is: name a person only when "
+    "the user has told you who it is. Reuse tags from the vocabulary whenever "
+    "one fits, spelled exactly as there; make a new tag only when none fits. "
+    "Name every tag in each of these languages: {languages}, as an object "
+    "such as {example}. Then call save_tags with the batch_id and one entry "
+    "per cell; a cell with nothing recognisable gets an empty list. If a cell "
+    "is too small to judge, look_closer shows it larger. Carry on with "
+    "next_untagged_batch until untagged_after_this is 0, telling the user how "
+    "far along it is now and then. Every sheet stays in this conversation, so "
+    "after about ten sheets suggest that the user continues in a new chat by "
+    "saying 'continue tagging my frame': the frame remembers where it stopped."
+)
+
+#: How "beach" is written, for the example in TAGGING_RULES.
+_BEACH = {"en": "beach", "de": "Strand", "fr": "plage", "it": "spiaggia",
+          "es": "playa", "pt": "praia", "nl": "strand", "sv": "strand",
+          "da": "strand", "nb": "strand", "fi": "ranta", "pl": "pla\u017ca",
+          "cs": "pl\u00e1\u017e", "tr": "plaj"}
 
 # JSON-RPC error codes
 PARSE_ERROR = -32700
@@ -304,14 +338,13 @@ class McpEndpoint:
             return {"content": [_image(jpeg)], "isError": False}
 
         async def search_library(args):
-            from .http import _summary
-
             limit = _int(args, "limit", 20, 1, 100)
             offset = _int(args, "offset", 0, 0, 1_000_000)
             records = await _in_thread(server._photos, str(args.get("query") or ""),
                                        limit, offset, bool(args.get("only_selected")),
                                        str(args.get("folder") or ""))
-            return [_photo(_summary(r)) for r in records]
+            summaries = await _in_thread(server._summaries, records)
+            return [_photo(s) for s in summaries]
 
         async def library_overview(args):
             payload = await _in_thread(server._filters_payload)
@@ -507,6 +540,235 @@ class McpEndpoint:
             return {"ok": True, "saved_settings_first": saved, "update": update,
                     "note": "the update runs on the frame and restarts it"}
 
+        # -- tagging -------------------------------------------------------
+        def languages() -> list[str]:
+            return app.tag_languages()
+
+        def vocabulary_lines(vocabulary: list[dict], langs: list[str]) -> list[str]:
+            """``beach / Strand / plage (120)``: short enough to send the
+            whole vocabulary with every sheet."""
+            out = []
+            for entry in vocabulary:
+                names = entry.get("names") or {}
+                ordered = [names[lang] for lang in langs if names.get(lang)]
+                ordered += [n for lang, n in names.items()
+                            if lang not in langs and n not in ordered]
+                out.append(" / ".join(ordered) + f" ({entry.get('pictures', 0)})")
+            return out
+
+        def refresh_selection() -> None:
+            # A tag filter in force may now select pictures it did not
+            # before; the slideshow should draw from them without waiting for
+            # the next filter change.
+            filters = app.playlist.filters
+            if app.config.mcp.use_ai_tags and (filters.tags or filters.tags_none):
+                app.playlist.refresh()
+
+        async def tagging_status(args):
+            langs = languages()
+            status = await _in_thread(app.ai_tags.status, langs, 300)
+            status["vocabulary"] = vocabulary_lines(status["vocabulary"], langs)
+            status["used_by_filter_and_search"] = bool(app.config.mcp.use_ai_tags)
+            status["next"] = ("call next_untagged_batch" if status["untagged"]
+                              else "every picture has been looked at")
+            return status
+
+        async def next_untagged_batch(args):
+            from ..media.contact_sheet import contact_sheet, draw_cell
+            from .http import _too_many_pixels
+
+            size = _int(args, "size", 20, 1, 20)
+            folder = str(args.get("folder") or "")
+            drawn: dict[int, bytes] = {}
+
+            def can_draw(record) -> bool:
+                if _too_many_pixels(record.path, bool(record.is_video)):
+                    return False
+                data = draw_cell(record.path, bool(record.is_video))
+                if data:
+                    drawn[record.id] = data
+                return data is not None
+
+            batch, recognised = await _in_thread(app.ai_tags.next_batch, size,
+                                                 folder, can_draw)
+            left = await _in_thread(app.ai_tags.untagged_count, folder)
+            if not batch.cells:
+                return {"batch_id": None, "untagged": left,
+                        "recognised_copies": recognised,
+                        "note": "every picture" + (f" in {folder}" if folder else "")
+                                + " has been looked at"}
+            cells = sorted(batch.cells.values(), key=lambda c: c.number)
+            sheet = await _in_thread(contact_sheet,
+                                     [(c.number, drawn[c.record.id]) for c in cells])
+            langs = languages()
+            vocabulary = await _in_thread(app.ai_tags.vocabulary, langs, 300)
+            example = "{" + ", ".join(
+                f'"{lang}": "{_BEACH.get(lang, "...")}"' for lang in langs) + "}"
+            info = {
+                "batch_id": batch.id,
+                "cells": [_cell(c) for c in cells],
+                "languages": langs,
+                "untagged_after_this": max(0, left - len(cells)),
+                "recognised_copies": recognised,
+                "vocabulary": vocabulary_lines(vocabulary, langs),
+                "how_to_tag": TAGGING_RULES.format(languages=", ".join(langs),
+                                                   example=example),
+            }
+            return {"content": [_text(info), _image(sheet)], "isError": False}
+
+        async def look_closer(args):
+            from ..media.preview import render_preview
+            from .http import _too_many_pixels
+
+            record = None
+            if args.get("batch_id") is not None or args.get("cell") is not None:
+                batch = app.ai_tags.batch(str(args.get("batch_id") or ""))
+                if batch is None:
+                    raise ToolError("that batch_id is unknown or more than a day "
+                                    "old; next_untagged_batch gives a fresh sheet")
+                cell = batch.cells.get(_int(args, "cell", 0, 0, 100))
+                if cell is None:
+                    raise ToolError(f"batch {batch.id} has cells "
+                                    f"1 to {len(batch.cells)}")
+                record = cell.record
+            elif args.get("id") is not None:
+                record = await _in_thread(app.library.get, _int(args, "id", 0, 0, 2**62))
+            if record is None:
+                raise ToolError("say batch_id and cell, or a library id")
+            if await _in_thread(_too_many_pixels, record.path, bool(record.is_video)):
+                raise ToolError("this picture is too large to open here")
+            data = await _in_thread(render_preview, record.path, bool(record.is_video),
+                                    (1024, 1024), 85)
+            if not data:
+                raise ToolError("no picture could be made of this file")
+            return {"content": [_text(_cell_facts(record)), _image(data)],
+                    "isError": False}
+
+        def parse_tags(raw, where: str) -> list[dict[str, str]]:
+            from ..library.ai_tags import TagProblem, clean_tags
+
+            try:
+                return clean_tags(raw)
+            except TagProblem as exc:
+                raise ToolError(f"{where}: {exc}. Nothing was saved.") from None
+
+        def missing_languages(tags: list[dict[str, str]]) -> list[str]:
+            langs = languages()
+            return sorted({f"{next(iter(t.values()))} has no {lang}"
+                           for t in tags for lang in langs if lang not in t})
+
+        async def save_tags(args):
+            batch = app.ai_tags.batch(str(args.get("batch_id") or ""))
+            if batch is None:
+                raise ToolError("that batch_id is unknown or more than a day old; "
+                                "call next_untagged_batch for a fresh sheet")
+            entries = args.get("cells")
+            if not isinstance(entries, list) or not entries:
+                raise ToolError("cells is a list of {cell, tags}, one per picture")
+            parsed: dict[int, list[dict[str, str]]] = {}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ToolError("each entry in cells is {cell, tags}. Nothing "
+                                    "was saved.")
+                try:
+                    number = int(entry.get("cell"))
+                except (TypeError, ValueError):
+                    raise ToolError("each entry needs its cell number. Nothing "
+                                    "was saved.") from None
+                if number not in batch.cells:
+                    raise ToolError(f"batch {batch.id} has cells 1 to "
+                                    f"{len(batch.cells)}, not {number}. Nothing "
+                                    "was saved.")
+                parsed[number] = parse_tags(entry.get("tags"), f"cell {number}")
+            result = await _in_thread(app.ai_tags.save, batch, parsed)
+            refresh_selection()
+            left = await _in_thread(app.ai_tags.untagged_count)
+            gaps = missing_languages([t for tags in parsed.values() for t in tags])
+            out = {"batch_id": batch.id, **result, "untagged": left,
+                   "next": "call next_untagged_batch" if left
+                           else "every picture has been looked at"}
+            if result["not_saved"]:
+                out["note"] = ("the cells not saved stay untagged and come again in "
+                               "a later batch")
+            if gaps:
+                out["missing_languages"] = gaps[:20]
+            return out
+
+        async def add_ai_tags(args):
+            ids = args.get("ids")
+            if not isinstance(ids, list) or not ids:
+                raise ToolError("ids is a list of library ids, from search_library "
+                                "or frame_status")
+            tags = parse_tags(args.get("tags"), "tags")
+            if not tags:
+                raise ToolError("tags is a list of at least one tag")
+            records = []
+            for raw in ids[:500]:
+                try:
+                    record = await _in_thread(app.library.get, int(raw))
+                except (TypeError, ValueError):
+                    record = None
+                if record is None:
+                    raise ToolError(f"there is no picture {raw} in the library. "
+                                    "Nothing was saved.")
+                records.append(record)
+            result = await _in_thread(app.ai_tags.add, records, tags)
+            refresh_selection()
+            gaps = missing_languages(tags)
+            if gaps:
+                result["missing_languages"] = gaps[:20]
+            return result
+
+        async def remove_ai_tag(args):
+            name = str(args.get("tag") or "").strip()
+            if not name:
+                raise ToolError("tag is the name of an AI tag, in any of its languages")
+            ids = args.get("ids")
+            if ids is not None and (not isinstance(ids, list) or not ids):
+                raise ToolError("ids is a list of library ids; leave it out to take "
+                                "the tag off every picture")
+            try:
+                file_ids = [int(i) for i in ids] if ids else None
+            except (TypeError, ValueError):
+                raise ToolError("ids are whole numbers from search_library") from None
+            result = await _in_thread(app.ai_tags.remove, name, file_ids)
+            if not result["found"]:
+                raise ToolError(f"there is no AI tag called {name!r}; "
+                                "tagging_status lists them")
+            refresh_selection()
+            return result
+
+        async def retag(args):
+            ids = args.get("ids")
+            folder = str(args.get("folder") or "")
+            if not ids and not folder:
+                raise ToolError("say which pictures: ids, or a folder")
+            try:
+                file_ids = [int(i) for i in ids] if ids else []
+            except (TypeError, ValueError):
+                raise ToolError("ids are whole numbers from search_library") from None
+            if folder:
+                from ..library.db import like_escape
+
+                rows = await _in_thread(
+                    app.library.query,
+                    "SELECT * FROM files WHERE hidden=0 AND folder LIKE ? ESCAPE '\\'",
+                    (f"%{like_escape(folder.rstrip('/'))}%",))
+                file_ids += [r.id for r in rows]
+            count = await _in_thread(app.ai_tags.retag, file_ids)
+            refresh_selection()
+            return {"offered_again": count,
+                    "note": "their AI tags are gone; next_untagged_batch offers them "
+                            "again"}
+
+        tag_object = {
+            "type": "object",
+            "description": "One tag, named in each tag language: "
+                           '{"en": "beach", "de": "Strand"}.',
+            "additionalProperties": {"type": "string"},
+        }
+        tag_list = {"type": "array", "items": tag_object, "maxItems": 12}
+
         filter_props = {
             "tags": {"type": "string",
                      "description": "Comma-separated tags, e.g. 'holiday, france'. "
@@ -637,6 +899,62 @@ class McpEndpoint:
             Tool("restore_picture", "Restore a removed picture",
                  "Move a removed picture back to the folder it came from.",
                  restore_picture, dict(stored_as), ["stored_as"]),
+            Tool("tagging_status", "Tagging status",
+                 "How many pictures have AI tags and how many are still waiting, "
+                 "the languages tags are named in, and the tags in use (reuse "
+                 "them).",
+                 tagging_status, read_only=True),
+            Tool("next_untagged_batch", "Next pictures to tag",
+                 "A contact sheet of up to 20 pictures nobody has tagged yet, "
+                 "newest first, each with its number, plus the rules for tagging "
+                 "them and the tags already in use. Answer with save_tags.",
+                 next_untagged_batch,
+                 {"size": {"type": "integer", "minimum": 1, "maximum": 20,
+                           "description": "Pictures on the sheet (default 20)."},
+                  "folder": {"type": "string",
+                             "description": "Only pictures in this folder."}},
+                 read_only=True),
+            Tool("look_closer", "Look closer",
+                 "One picture larger: a cell of a contact sheet, or a library id.",
+                 look_closer,
+                 {"batch_id": {"type": "string"},
+                  "cell": {"type": "integer", "minimum": 1, "maximum": 20},
+                  "id": {"type": "integer", "description": "Library id instead."}},
+                 read_only=True),
+            Tool("save_tags", "Save tags",
+                 "Save the tags for a contact sheet's cells. Every cell saved counts "
+                 "as tagged, an empty list included; cells left out come again "
+                 "later. Tags live only in the frame's index, never in the files.",
+                 save_tags,
+                 {"batch_id": {"type": "string"},
+                  "cells": {"type": "array", "maxItems": 20,
+                            "items": {"type": "object",
+                                      "properties": {
+                                          "cell": {"type": "integer"},
+                                          "tags": tag_list},
+                                      "required": ["cell", "tags"]}}},
+                 ["batch_id", "cells"]),
+            Tool("add_ai_tags", "Add tags to pictures",
+                 "Add tags to particular pictures, on top of the ones they have: "
+                 "for instance the name of a person the user says is in them.",
+                 add_ai_tags,
+                 {"ids": {"type": "array", "items": {"type": "integer"},
+                          "description": "Library ids."},
+                  "tags": tag_list},
+                 ["ids", "tags"]),
+            Tool("remove_ai_tag", "Remove an AI tag",
+                 "Take one AI tag off some pictures, or, without ids, off every "
+                 "picture. The tags in the photo files are never touched.",
+                 remove_ai_tag,
+                 {"tag": {"type": "string", "description": "Its name, in any language."},
+                  "ids": {"type": "array", "items": {"type": "integer"}}},
+                 ["tag"]),
+            Tool("retag", "Tag pictures again",
+                 "Forget the AI tags of some pictures and offer them again in "
+                 "next_untagged_batch.",
+                 retag,
+                 {"ids": {"type": "array", "items": {"type": "integer"}},
+                  "folder": {"type": "string"}}),
             Tool("remove_current_picture", "Remove the picture on screen",
                  "Take the picture on screen out of the library: it is moved to the "
                  "deleted folder and can be restored.",
@@ -686,14 +1004,41 @@ def _picture(current: dict[str, Any]) -> dict[str, Any]:
     keys = ("id", "path", "basename", "folder", "is_video", "is_portrait",
             "taken_iso", "title", "caption", "location", "tags", "rating",
             "camera", "exposure", "width", "height", "paired_with", "shown_as")
-    return {k: current[k] for k in keys if current.get(k) not in (None, "", [])}
+    out = {k: current[k] for k in keys if current.get(k) not in (None, "", [])}
+    if current.get("ai_tags"):
+        out["ai_tags"] = [t.get("name") for t in current["ai_tags"]]
+    return out
+
+
+def _cell_facts(record) -> dict[str, Any]:
+    """What helps to tag a picture that the picture itself does not show."""
+    from datetime import datetime
+
+    out: dict[str, Any] = {"id": record.id, "folder": record.folder}
+    if record.taken_at:
+        out["taken"] = datetime.fromtimestamp(record.taken_at).date().isoformat()
+    if record.location:
+        out["place"] = record.location
+    if record.tags:
+        out["own_tags"] = list(record.tags)
+    if record.title:
+        out["title"] = record.title
+    if record.is_video:
+        out["video"] = True
+    return out
+
+
+def _cell(cell) -> dict[str, Any]:
+    return {"cell": cell.number, **_cell_facts(cell.record)}
 
 
 def _photo(summary: dict[str, Any]) -> dict[str, Any]:
     from datetime import datetime
 
     out = {k: v for k, v in summary.items()
-           if k not in ("mtime", "taken_at") and v not in (None, "", [])}
+           if k not in ("mtime", "taken_at", "ai_tags") and v not in (None, "", [])}
+    if summary.get("ai_tags"):
+        out["ai_tags"] = [t.get("name") for t in summary["ai_tags"]]
     if summary.get("taken_at"):
         out["taken"] = datetime.fromtimestamp(summary["taken_at"]).date().isoformat()
     return out

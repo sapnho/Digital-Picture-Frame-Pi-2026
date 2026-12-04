@@ -363,6 +363,34 @@ The bridge only works while the computer it runs on is on the same network as
 the frame. Do not forward port 9000 to the internet to get around that: the
 web interface has no password by default, and neither does `/mcp`.
 
+### Tagging pictures with Claude
+
+With the assistant connected, ask it to **tag the new pictures on my frame**.
+It looks at your pictures twenty at a time, on one numbered contact sheet, and
+saves a few tags for each: *beach*, *snow*, *birthday*, *dog*, *mountains*.
+Afterwards the tag filter on the Library tab, in Home Assistant and through the
+assistant finds them, and so does the library search.
+
+- **Any language.** Each tag is named in the languages under
+  **Languages for AI tags** (empty: the caption language and English), and a
+  filter finds it by any of them: *Strand*, *beach* and *plage* select the same
+  pictures.
+- **Only in the frame.** The tags are kept in the frame's index, never written
+  into the photo files, so nothing travels back to the computer your pictures
+  sync from. They belong to the picture's content, so a renamed or re-synced
+  copy gets its tags back the next time tagging runs, without being looked at
+  again.
+- **Apart from your own.** Tags already in the files stay as they are. AI tags
+  show as dashed chips marked ✦ under *On the wall*, with a × to take a wrong
+  one off. **Filter and search by AI tags** switches them off without losing
+  them; **Forget all AI tags** on the same settings page removes them.
+- **A big library takes a few chats.** Every contact sheet stays in the
+  conversation, so after about ten sheets Claude suggests carrying on in a new
+  chat: say *continue tagging my frame* and it picks up where it stopped. After
+  that it is only ever the new pictures.
+- **People.** Claude does not recognise faces. Tell it who is in a picture
+  (*the woman in cell 3 is Tanja*) and it adds that as a tag to that picture.
+
 ---
 
 ## Keeping it updated

@@ -182,7 +182,22 @@ function render(next) {
   if (cur.iso) chips.push(`ISO ${cur.iso}`);
   if (cur.focal_length) chips.push(`${cur.focal_length}mm`);
   (cur.tags || []).forEach((t) => chips.push(`#${t}`));
-  $("#exif").innerHTML = chips.map((c) => `<li>${escapeHtml(c)}</li>`).join("");
+  /* AI tags come after the file's own, marked, each with a way to take a
+     wrong one off: an assistant's guess should never look like something the
+     owner wrote into the photograph. */
+  const aiChips = (cur.ai_tags || []).map((t) =>
+    `<li class="ai-tag" title="Tagged by an AI assistant">✦ ${escapeHtml(t.name)}` +
+    `<button type="button" data-ai-tag="${Number(t.id)}" aria-label="Not in this picture: ` +
+    `take ${escapeHtml(t.name)} off" title="Not in this picture: take this AI tag off">×</button></li>`);
+  $("#exif").innerHTML = chips.map((c) => `<li>${escapeHtml(c)}</li>`).join("") +
+    aiChips.join("");
+  $("#exif").querySelectorAll("[data-ai-tag]").forEach((button) => {
+    button.onclick = async () => {
+      button.closest("li").remove();
+      await api("/api/ai-tags/remove", { method: "POST",
+        body: JSON.stringify({ id: cur.id, tag: Number(button.dataset.aiTag) }) });
+    };
+  });
 
   $("#pause").textContent = state.paused ? "Resume" : "Pause";
   $("#power").textContent = state.display_on ? "Screen off" : "Screen on";
@@ -534,7 +549,9 @@ async function loadLibrary(more) {
       (p.is_video ? `<span class="badge">video</span>` : "") +
       `<figcaption>${escapeHtml(p.title || p.basename)}</figcaption>`;
     card.querySelector("img").onload = (e) => e.target.classList.add("ready");
-    card.title = `${p.path}\nClick to show it now; the slideshow then carries on as before.`;
+    const aiNames = (p.ai_tags || []).map((t) => t.name).join(", ");
+    card.title = `${p.path}\n` + (aiNames ? `AI tags: ${aiNames}\n` : "") +
+      "Click to show it now; the slideshow then carries on as before.";
     card.onclick = () => send("jump", { id: p.id });
     grid.appendChild(card);
   }
@@ -909,8 +926,51 @@ function showAll(section) {
   $("#all-lede").textContent = one ? one.prose
     : "Generated from the frame's own configuration, so nothing can be missing " +
       "from it. Grouped the way the config file is.";
+  drawAiTagNote(onlySection === "mcp");
   drawSettings();
   window.scrollTo({ top: 0 });
+}
+
+/* ---- AI tags --------------------------------------------------------------
+   On the assistants' page, how far tagging has got and the one thing to do
+   about it here: forget the lot.  The tagging itself happens in the assistant,
+   which is where somebody asks for it. */
+async function drawAiTagNote(show) {
+  const box = $("#all-extra");
+  box.hidden = !show;
+  if (!show) return;
+  let s;
+  try {
+    s = await api("/api/ai-tags");
+  } catch {
+    box.hidden = true;
+    return;
+  }
+  const looked = (s.tagged || 0) + (s.unreadable || 0);
+  box.innerHTML =
+    `<h2>AI tags</h2>` +
+    `<p>${looked
+      ? `${fmt(s.tagged)} of ${fmt(s.pictures)} pictures have AI tags, ` +
+        `${fmt(s.tags)} different ones. ${fmt(s.untagged)} still waiting.`
+      : `No picture has AI tags yet. With an assistant connected, ask it to ` +
+        `\u201ctag the new pictures on my frame\u201d.`}</p>` +
+    (s.vocabulary && s.vocabulary.length
+      ? `<p class="muted">Most used: ${escapeHtml(s.vocabulary.slice(0, 20)
+          .map((v) => v.name).join(", "))}</p>`
+      : "") +
+    (looked
+      ? `<button id="ai-forget" class="btn btn-danger" type="button">` +
+        `Forget all AI tags</button>`
+      : "");
+  const forget = $("#ai-forget");
+  if (forget) {
+    forget.onclick = async () => {
+      if (!confirm("Forget every AI tag?\n\nThe tags written in your photo files " +
+                   "are not touched. An assistant can tag the pictures again.")) return;
+      await api("/api/ai-tags/forget", { method: "POST" });
+      drawAiTagNote(true);
+    };
+  }
 }
 
 /* ---- the full list ------------------------------------------------------

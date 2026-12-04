@@ -294,8 +294,24 @@ a route calls; `source` is `mcp` in the log.
 | `show_again`, `restore_picture` | the Removed tab's two buttons | |
 | `remove_current_picture` | `delete`; also obeys `http.allow_delete` | needs `mcp.allow_destructive` |
 | `restart`, `shutdown`, `install_update` | save first, then as the buttons do | needs `mcp.allow_destructive` |
+| `tagging_status` | tagged / untagged / unreadable counts, tag languages, the tags in use | read |
+| `next_untagged_batch` | up to 20 untagged pictures (`size`, `folder`), newest first, as one numbered contact sheet plus the tagging rules | read |
+| `look_closer` | one cell (`batch_id`, `cell`) or library `id`, 1024 px | read |
+| `save_tags` | `batch_id`, `cells: [{cell, tags: [{"en": "beach", "de": "Strand"}]}]`; a cell saved counts as looked at, an empty list included | |
+| `add_ai_tags` | `ids`, `tags`: on top of what those pictures have, e.g. a person's name | |
+| `remove_ai_tag` | `tag` (any language), optional `ids`; without `ids` the tag goes everywhere | |
+| `retag` | `ids` or `folder`: forget their AI tags and offer them again | |
 
 Emptying the trash and deleting a removed picture for good are not tools.
+
+AI tags are concepts with a name per language (`mcp.tag_languages`). A tag
+joins an existing one when a name matches in the same language. They are kept
+in the index by the picture's SHA-256, never in the files, and the tag filter
+and `GET /api/library/photos?q=` find them by any name unless
+`mcp.use_ai_tags` is off. For the web page: `GET /api/ai-tags` (counts and
+vocabulary), `POST /api/ai-tags/remove` `{"id": <library id>, "tag": <tag id>}`,
+and `POST /api/ai-tags/forget`. Library rows and `current` in the state carry
+`ai_tags: [{id, name}]`.
 
 An MCP client that only starts local programs (the Claude desktop app) reaches
 the frame through `tools/mcp_bridge.py`, a stdin/stdout to HTTP relay with no

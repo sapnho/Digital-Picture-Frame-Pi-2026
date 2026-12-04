@@ -785,7 +785,36 @@ class HttpServer:
         async def photos(q: str = "", limit: int = Query(60, le=500), offset: int = 0,
                          selected: bool = False, folder: str = ""):
             records = await _in_thread(self._photos, q, limit, offset, selected, folder)
-            return [_summary(r) for r in records]
+            return await _in_thread(self._summaries, records)
+
+        # -- AI tags -----------------------------------------------------
+        # Made by an assistant over /mcp; here only what the page needs to
+        # show them, take a wrong one off, and forget the lot.
+        @api.get("/api/ai-tags", dependencies=guard)
+        async def ai_tags_status():
+            return await _in_thread(self.app.ai_tags.status,
+                                    self.app.tag_languages(), 400)
+
+        @api.post("/api/ai-tags/remove", dependencies=guard)
+        async def ai_tag_remove(body: dict | None = None):
+            """Take one AI tag off one picture: ``{"id": 12, "tag": 3}``."""
+            body = dict(body or {})
+            try:
+                file_id, concept = int(body.get("id")), int(body.get("tag"))
+            except (TypeError, ValueError):
+                raise HTTPException(422, "id and tag are whole numbers") from None
+            removed = await _in_thread(self.app.ai_tags.remove_concept,
+                                       concept, [file_id])
+            self._refresh_for_ai_tags()
+            return {"ok": True, "removed": removed}
+
+        @api.post("/api/ai-tags/forget", dependencies=guard)
+        async def ai_tags_forget():
+            """Every AI tag, gone; the tags in the files are not touched."""
+            pictures = await _in_thread(self.app.ai_tags.forget_all)
+            self._refresh_for_ai_tags()
+            _log.info("all AI tags forgotten (%d pictures had been looked at)", pictures)
+            return {"ok": True, "pictures": pictures}
 
         @api.get("/api/library/photo/{file_id}", dependencies=guard)
         async def photo(file_id: int):
@@ -1170,11 +1199,43 @@ class HttpServer:
             "total": self.app.library.stats().get("files", 0),
             "folders": [{"name": name, "count": count}
                         for name, count in self._folder_counts()],
-            "tags": [{"name": t, "count": n}
-                     for t, n in self.app.library.all_tags()],
+            "tags": self._tag_options(),
             "locations": [{"name": p, "count": n}
                           for p, n in self.app.library.locations()[:200]],
         }
+
+    def _tag_options(self) -> list[dict[str, Any]]:
+        """The tag box's suggestions: the files' own tags, then the AI tags
+        in the frame's tag language, each once."""
+        rows = [{"name": t, "count": n} for t, n in self.app.library.all_tags()]
+        if not self.app.config.mcp.use_ai_tags:
+            return rows
+        known = {r["name"].casefold() for r in rows}
+        for entry in self.app.ai_tags.vocabulary(self.app.tag_languages(), 400):
+            name = entry["name"]
+            if name and name.casefold() not in known and entry["pictures"]:
+                known.add(name.casefold())
+                rows.append({"name": name, "count": entry["pictures"], "ai": True})
+        return rows
+
+    def _summaries(self, records: list) -> list[dict[str, Any]]:
+        """The grid's records with their AI tags.  Called in a thread."""
+        out = [_summary(r) for r in records]
+        if not out or not self.app.config.mcp.use_ai_tags:
+            return out
+        found = self.app.ai_tags.tags_for([r["id"] for r in out],
+                                          self.app.tag_languages())
+        for summary in out:
+            tags = found.get(summary["id"])
+            if tags:
+                summary["ai_tags"] = [{"id": t["id"], "name": t["name"]} for t in tags]
+        return out
+
+    def _refresh_for_ai_tags(self) -> None:
+        """A tag filter in force may select different pictures now."""
+        playlist = self.app.playlist
+        if playlist is not None and (playlist.filters.tags or playlist.filters.tags_none):
+            playlist.refresh()
 
     def _photos(self, q: str, limit: int, offset: int, selected: bool,
                 folder: str = "") -> list:
@@ -1206,12 +1267,16 @@ class HttpServer:
                        if r is not None]
             if q:
                 needle = q.casefold()
+                names = (self.app.ai_tags.names_for([r.id for r in records])
+                         if self.app.config.mcp.use_ai_tags else {})
                 records = [r for r in records if needle in " ".join(
                     str(x) for x in (r.basename, r.title, r.caption, r.location,
-                                     *(r.tags or ()))).casefold()][:limit]
+                                     *(r.tags or ()), *names.get(r.id, ()))
+                ).casefold()][:limit]
             return records
         if q:
-            return self.app.library.search(q, limit=limit)
+            return self.app.library.search(q, limit=limit,
+                                           ai=bool(self.app.config.mcp.use_ai_tags))
         return self.app.library.query(
             "SELECT * FROM files WHERE hidden=0 "
             "ORDER BY COALESCE(taken_at, mtime) DESC LIMIT ? OFFSET ?",

@@ -446,7 +446,10 @@ updates:
 # through the Model Context Protocol at `/mcp` on this page’s own address.
 # It goes through the same door as this page: the same names it answers
 # to, the same login if one is set, and Remove still obeys *Remove
-# pictures from the network*.
+# pictures from the network*. An assistant can also tag your pictures (ask
+# it to “tag the new pictures on my frame”), so the tag filter finds
+# beaches, birthdays and snow without anybody typing keywords into the
+# files.
 mcp:
   # Answer at http://<this frame>:9000/mcp. An assistant connected there can
   # see what is on the screen, search the library, skip, pause, filter,
@@ -459,6 +462,17 @@ mcp:
   # Assistant. Emptying the trash or deleting a removed picture for good is
   # never offered to an assistant.
   allow_destructive: false
+  # When an assistant tags your pictures, it names every tag in each of
+  # these languages: de, en, fr. Empty means the caption language and
+  # English. A filter or search finds a tag by any of its names, so
+  # *Strand*, *beach* and *plage* select the same pictures. Tags already
+  # saved keep their names; new ones get the new languages.
+  tag_languages: ''
+  # Let the tag filter and the library search find the tags an assistant
+  # gave your pictures, as well as the tags written in the photo files. AI
+  # tags live only in the frame's index, never in the files. Off leaves them
+  # unused until it is switched on again.
+  use_ai_tags: true
 
 # Where log output goes.
 logging:

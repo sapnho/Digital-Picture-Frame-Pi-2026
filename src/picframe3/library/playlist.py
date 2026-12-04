@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .ai_tags import name_match as ai_name_match
 from .db import Library, Record, fts_query, like_escape
 
 _log = logging.getLogger(__name__)
@@ -408,6 +409,9 @@ class Playlist:
         self.reshuffle_after = max(1, reshuffle_after)
         self.portrait_pairs = portrait_pairs
         self.persist = persist
+        #: Whether a tag filter also matches the tags an assistant gave a
+        #: picture (``mcp.use_ai_tags``), in any of their languages.
+        self.use_ai_tags = True
 
         self._ids: list[int] = []
         self._pos = -1
@@ -465,26 +469,31 @@ class Playlist:
         if f.location_contains:
             clauses.append("f.location LIKE ? ESCAPE '\\'")
             params.append(f"%{like_escape(f.location_contains)}%")
+        # A tag is found among the picture's own tags or, unless switched off,
+        # among the names of its AI tags in every language -- so "Strand"
+        # selects the pictures an assistant tagged "beach".
+        use_ai = getattr(self, "use_ai_tags", True)
+
+        def has_tag(names: list[str]) -> tuple[str, list[Any]]:
+            placeholders = ",".join("?" * len(names))
+            own = (f"EXISTS (SELECT 1 FROM file_tags ft JOIN tags t ON t.id=ft.tag_id "
+                   f"WHERE ft.file_id=f.id AND t.name IN ({placeholders}) COLLATE NOCASE)")
+            if not use_ai:
+                return own, list(names)
+            return f"({own} OR {ai_name_match(placeholders)})", [*names, *names]
+
         for tag in f.tags_all:
-            clauses.append(
-                "EXISTS (SELECT 1 FROM file_tags ft JOIN tags t ON t.id=ft.tag_id "
-                "WHERE ft.file_id=f.id AND t.name = ? COLLATE NOCASE)"
-            )
-            params.append(tag)
+            clause, tag_params = has_tag([tag])
+            clauses.append(clause)
+            params.extend(tag_params)
         if f.tags_any:
-            placeholders = ",".join("?" * len(f.tags_any))
-            clauses.append(
-                f"EXISTS (SELECT 1 FROM file_tags ft JOIN tags t ON t.id=ft.tag_id "
-                f"WHERE ft.file_id=f.id AND t.name IN ({placeholders}) COLLATE NOCASE)"
-            )
-            params.extend(f.tags_any)
+            clause, tag_params = has_tag(list(f.tags_any))
+            clauses.append(clause)
+            params.extend(tag_params)
         if f.tags_none:
-            placeholders = ",".join("?" * len(f.tags_none))
-            clauses.append(
-                f"NOT EXISTS (SELECT 1 FROM file_tags ft JOIN tags t ON t.id=ft.tag_id "
-                f"WHERE ft.file_id=f.id AND t.name IN ({placeholders}) COLLATE NOCASE)"
-            )
-            params.extend(f.tags_none)
+            clause, tag_params = has_tag(list(f.tags_none))
+            clauses.append(f"NOT {clause}")
+            params.extend(tag_params)
         query = self._search_query(f.search)
         if query:
             clauses.append("f.id IN (SELECT rowid FROM search WHERE search MATCH ?)")

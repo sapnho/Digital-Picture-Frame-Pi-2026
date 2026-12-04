@@ -167,6 +167,8 @@ def test_an_old_index_upgrades_in_place(tmp_path):
     # held-out list existed actually looks like.
     v1 = re.sub(r"-- Pictures that were removed.*?CREATE INDEX IF NOT EXISTS holds_size[^;]*;\n",
                 "", v1, flags=re.S)
+    # ...nor the AI tag tables, which came with schema v4.
+    v1 = v1.split("-- AI tags:")[0]
     files_table = v1.split("CREATE TABLE IF NOT EXISTS files")[1].split(");")[0]
     for column in ("play_round", "held", "digest"):
         assert column not in files_table, f"the v1 stand-in still has files.{column}"
@@ -181,7 +183,10 @@ def test_an_old_index_upgrades_in_place(tmp_path):
     columns = {r[1] for r in upgraded.connect().execute("PRAGMA table_info(files)")}
     assert {"play_round", "held", "digest"} <= columns
     assert upgraded.connect().execute(
-        "SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "3"
+        "SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "4"
+    tables = {r[0] for r in upgraded.connect().execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"ai_concepts", "ai_names", "ai_digest_tags", "ai_tagged", "ai_files"} <= tables
     # The held-out list is part of the upgrade, not only its two columns.
     upgraded.hold("abc", size=7, path="/pics/a.jpg", stored_as="a.jpg")
     assert upgraded.held_sizes() == {7}

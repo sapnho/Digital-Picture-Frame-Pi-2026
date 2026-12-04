@@ -391,6 +391,15 @@ class McpConfig:
     #: on screen, restarting, powering the Pi off and installing an update.
     #: Emptying the trash is never offered, whatever this says.
     allow_destructive: bool = False
+    #: The languages an assistant names each AI tag in, as two-letter codes:
+    #: ``de, en, fr``.  Empty means the caption language
+    #: (``viewer.locale``) and English.  A search or filter finds a tag by
+    #: any of its names, whichever language it is typed in.
+    tag_languages: str = ""
+    #: Let the tag filter and the library search find AI tags as well as the
+    #: tags written in the photo files.  Off leaves the AI tags where they
+    #: are, unused, until it is switched on again.
+    use_ai_tags: bool = True
 
 
 @dataclass

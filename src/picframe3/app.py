@@ -19,6 +19,7 @@ from .gfx import Renderer, create_backend, transitions
 from .gfx import overlays as overlay_builders
 from .gfx.textstyle import TextStyle
 from .health import Health
+from .library.ai_tags import AiTags
 from .library.db import Library, Record
 from .library.digest import file_digest
 from .library.playlist import ANY_OTHER, ORDER_STATE_KEY, Filters, Playlist, starting_order
@@ -257,6 +258,7 @@ class PicFrame:
             reshuffle_after=cfg.slideshow.reshuffle_after,
             portrait_pairs=self.pairs_fit(cfg.slideshow.portrait_pairs),
         )
+        self.playlist.use_ai_tags = bool(cfg.mcp.use_ai_tags)
         # The last order somebody picked is the order in force, so the running
         # configuration says so too.  Without this the settings page and the
         # next Save showed the file's older value while the frame played the
@@ -1783,9 +1785,64 @@ class PicFrame:
             if record.taken_at else None
         )
         payload["tags_text"] = ", ".join(record.tags or ())
+        payload["ai_tags"] = self._current_ai_tags(record.id)
         payload["has_position"] = (record.latitude is not None
                                    and record.longitude is not None)
         return payload
+
+    # ------------------------------------------------------------------
+    # AI tags
+    # ------------------------------------------------------------------
+    @property
+    def ai_tags(self) -> AiTags:
+        """The AI tag store, on whichever library the frame has now."""
+        store = getattr(self, "_ai_tags", None)
+        if store is None or store.library is not self.library:
+            store = self._ai_tags = AiTags(self.library)
+        return store
+
+    def tag_languages(self) -> list[str]:
+        """The languages an assistant names AI tags in, in order.
+
+        ``mcp.tag_languages`` when it says any; otherwise the caption
+        language and English -- the language the owner reads on the frame,
+        and the one everybody's assistant writes best.
+        """
+        wanted: list[str] = []
+        for part in str(self.config.mcp.tag_languages or "").replace(";", ",").split(","):
+            code = part.strip().lower().replace("_", "-").split("-")[0]
+            if 2 <= len(code) <= 3 and code.isalpha() and code not in wanted:
+                wanted.append(code)
+        if wanted:
+            return wanted
+        caption = str(self.config.viewer.locale or "").strip()
+        code = caption.replace("-", "_").split("_")[0].split(".")[0].lower()
+        if 2 <= len(code) <= 3 and code.isalpha():
+            wanted.append(code)
+        if "en" not in wanted:
+            wanted.append("en")
+        return wanted
+
+    def _current_ai_tags(self, file_id: int | None) -> list[dict[str, Any]]:
+        """The picture on screen's AI tags, cached: the state document is
+        rebuilt several times a second and these change only when somebody
+        tags something."""
+        if file_id is None or self.library is None:
+            return []
+        store = self.ai_tags
+        key = (file_id, store.generation, self.config.mcp.tag_languages,
+               self.config.viewer.locale)
+        cached = getattr(self, "_ai_tag_cache", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        try:
+            tags = store.tags_for([file_id], self.tag_languages()).get(file_id, [])
+        except Exception:                           # pragma: no cover - index trouble
+            _log.exception("could not read the AI tags of picture %s", file_id)
+            tags = []
+        tags = [{"id": t["id"], "name": t["name"]} for t in tags]
+        self._ai_tag_cache = (key, tags)
+        return tags
 
     def _publish(self) -> None:
         self.bus.publish(self.state())

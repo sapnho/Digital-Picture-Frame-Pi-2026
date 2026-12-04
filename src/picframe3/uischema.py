@@ -44,7 +44,10 @@ SECTION_PROSE = {
            "through the Model Context Protocol at `/mcp` on this page\u2019s own address. "
            "It goes through the same door as this page: the same names it answers to, "
            "the same login if one is set, and Remove still obeys "
-           "*Remove pictures from the network*.",
+           "*Remove pictures from the network*. An assistant can also tag your "
+           "pictures (ask it to \u201ctag the new pictures on my frame\u201d), so the "
+           "tag filter finds beaches, birthdays and snow without anybody "
+           "typing keywords into the files.",
     "logging": "Where log output goes.",
 }
 
@@ -188,6 +191,8 @@ NOTES = {
     "http.allowed_hosts": "Extra names this frame answers to. It already answers to `localhost`, to its own hostname and to any address on your own network; add a name here only if you reach it through a reverse proxy or an unusual local domain. A request arriving under some other name is refused, which is what stops a web page from using your browser as a way in.",
     "mcp.enabled": "Answer at `http://<this frame>:9000/mcp`. An assistant connected there can see what is on the screen, search the library, skip, pause, filter, switch the screen and change settings \u2014 everything on this page except the web interface's own settings, this section and the passwords. Off by default; takes effect at once, no restart.",
     "mcp.allow_destructive": "Also offer removing the picture on screen, restarting, shutting the Pi down and installing an update. Off leaves those to this page and Home Assistant. Emptying the trash or deleting a removed picture for good is never offered to an assistant.",
+    "mcp.tag_languages": "When an assistant tags your pictures, it names every tag in each of these languages: `de, en, fr`. Empty means the caption language and English. A filter or search finds a tag by any of its names, so *Strand*, *beach* and *plage* select the same pictures. Tags already saved keep their names; new ones get the new languages.",
+    "mcp.use_ai_tags": "Let the tag filter and the library search find the tags an assistant gave your pictures, as well as the tags written in the photo files. AI tags live only in the frame's index, never in the files. Off leaves them unused until it is switched on again.",
     "http.cors_origins": "Named sites that may call this API from a browser, e.g. `https://ha.example.com`. Anything listed here can do everything this page can do — skip pictures, change settings, remove photographs — on behalf of anyone who visits it while on your network. Leave it empty unless you are embedding the API somewhere. `*` is refused: it would grant that to every site on the web.",
     "input.keyboard": "A keyboard plugged into the Pi, read straight from evdev.",
     "input.touch": "A touchscreen: tap right half for next, left for previous.",
@@ -255,6 +260,8 @@ LABELS = {
     "http.allowed_hosts": "Extra names the frame answers to",
     "mcp.enabled": "Let an assistant connect",
     "mcp.allow_destructive": "Also allow remove, restart, shut down and update",
+    "mcp.tag_languages": "Languages for AI tags",
+    "mcp.use_ai_tags": "Filter and search by AI tags",
     "library.prune_max_fraction": "Most of the index one scan may drop",
     "gpio_pull_up": "GPIO pull-up",
     "gpio_buttons": "GPIO buttons",

@@ -31,7 +31,9 @@ from ..media.metadata import PhotoMeta
 
 _log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+#: v4 added the AI tag tables (ai_*).  They are new tables, so the schema
+#: script's CREATE TABLE IF NOT EXISTS is the whole migration.
+SCHEMA_VERSION = 4
 
 _SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -128,6 +130,50 @@ CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- AI tags: what an assistant saw in a picture, kept apart from the owner's
+-- own keywords in `tags`.  See picframe3.library.ai_tags.
+--
+-- A tag is a *concept* with a name per language, so "beach", "Strand" and
+-- "plage" are one tag and a search in any of them finds the same pictures.
+CREATE TABLE IF NOT EXISTS ai_concepts (
+    id         INTEGER PRIMARY KEY,
+    created_at REAL    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_names (
+    concept_id INTEGER NOT NULL REFERENCES ai_concepts(id) ON DELETE CASCADE,
+    lang       TEXT    NOT NULL,
+    name       TEXT    NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (concept_id, lang)
+);
+CREATE INDEX IF NOT EXISTS ai_names_name ON ai_names(name);
+-- Keyed by the picture's content (SHA-256), not by its path: a renamed,
+-- moved or re-synced copy keeps its tags.
+CREATE TABLE IF NOT EXISTS ai_digest_tags (
+    digest     TEXT    NOT NULL,
+    concept_id INTEGER NOT NULL REFERENCES ai_concepts(id) ON DELETE CASCADE,
+    PRIMARY KEY (digest, concept_id)
+);
+CREATE INDEX IF NOT EXISTS ai_digest_tags_concept ON ai_digest_tags(concept_id);
+-- Content an assistant has looked at, tags or none.  `status` is 'tagged',
+-- or 'unreadable' for a picture no thumbnail could be drawn of, so it is not
+-- offered again and again.
+CREATE TABLE IF NOT EXISTS ai_tagged (
+    digest    TEXT PRIMARY KEY,
+    tagged_at REAL NOT NULL,
+    status    TEXT NOT NULL DEFAULT 'tagged'
+);
+-- Which content a file had when it was last hashed for tagging.  Only valid
+-- while the file's mtime and size still match: a picture edited in place
+-- loses its tags until it is looked at again, rather than keeping the old
+-- picture's.
+CREATE TABLE IF NOT EXISTS ai_files (
+    file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    digest  TEXT    NOT NULL,
+    mtime   REAL    NOT NULL,
+    size    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_files_digest ON ai_files(digest);
 """
 
 def like_escape(text: str) -> str:
@@ -864,7 +910,13 @@ class Library:
             conn.execute("UPDATE search SET location = ''")
         return count
 
-    def search(self, text: str, limit: int = 200) -> list[Record]:
+    def search(self, text: str, limit: int = 200, *, ai: bool = False) -> list[Record]:
+        """Pictures matching every word, best match first.
+
+        ``ai`` also lets a word be found among the AI tags, in any language
+        they were named in.  Those come after the ordinary matches, so turning
+        AI tags on never reorders what the search found before.
+        """
         if not text.strip():
             return []
         query = fts_query(text)
@@ -878,7 +930,23 @@ class Library:
             ).fetchall()
         except sqlite3.OperationalError as exc:
             _log.debug("search query rejected: %s", exc)
-            return []
+            rows = []
+        if ai and len(rows) < limit:
+            from .ai_tags import search_clause
+
+            clause, params = search_clause(text)
+            if clause:
+                seen = [r["id"] for r in rows]
+                skip = (f" AND f.id NOT IN ({','.join('?' * len(seen))})" if seen else "")
+                try:
+                    rows = list(rows) + self.connect().execute(
+                        f"SELECT f.* FROM files f WHERE f.hidden=0 AND f.held=0 "
+                        f"AND {clause}{skip} "
+                        "ORDER BY COALESCE(f.taken_at, f.mtime) DESC LIMIT ?",
+                        (*params, *seen, limit - len(rows)),
+                    ).fetchall()
+                except sqlite3.OperationalError as exc:
+                    _log.debug("AI tag search rejected: %s", exc)
         return [self._hydrate(r) for r in rows]
 
     def stats(self) -> dict[str, Any]:
