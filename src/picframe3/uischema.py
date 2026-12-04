@@ -40,6 +40,11 @@ SECTION_PROSE = {
     "health": "What the frame reports about the Pi it runs on \u2014 temperature, load, memory, free space and the power supply.",
     "network": "Watching the frame\u2019s own link to the house, and mending it when it breaks.",
     "updates": "Whether the frame looks for a newer version of itself. A note beside the version on this page, nothing more.",
+    "mcp": "Letting an AI assistant such as Claude look at the frame and drive it, "
+           "through the Model Context Protocol at `/mcp` on this page\u2019s own address. "
+           "It goes through the same door as this page: the same names it answers to, "
+           "the same login if one is set, and Remove still obeys "
+           "*Remove pictures from the network*.",
     "logging": "Where log output goes.",
 }
 
@@ -57,6 +62,7 @@ SECTION_LABELS = {
     "health": "Health and temperature",
     "network": "Network watchdog",
     "updates": "Updates",
+    "mcp": "AI assistants (MCP)",
     "logging": "Logging",
 }
 
@@ -180,6 +186,8 @@ NOTES = {
     "http.auth_password": "Only used when a user name is set.",
     "http.allow_delete": "Let the Remove button — and Home Assistant's *Remove current picture* — move pictures out of the library. Off refuses both, and a picture can then only be removed at the frame itself, with a button or a key. Nothing is ever unlinked either way: “remove” means moved to the deleted folder, and the Removed tab can put it back.",
     "http.allowed_hosts": "Extra names this frame answers to. It already answers to `localhost`, to its own hostname and to any address on your own network; add a name here only if you reach it through a reverse proxy or an unusual local domain. A request arriving under some other name is refused, which is what stops a web page from using your browser as a way in.",
+    "mcp.enabled": "Answer at `http://<this frame>:9000/mcp`. An assistant connected there can see what is on the screen, search the library, skip, pause, filter, switch the screen and change settings \u2014 everything on this page except the web interface's own settings, this section and the passwords. Off by default; takes effect at once, no restart.",
+    "mcp.allow_destructive": "Also offer removing the picture on screen, restarting, shutting the Pi down and installing an update. Off leaves those to this page and Home Assistant. Emptying the trash or deleting a removed picture for good is never offered to an assistant.",
     "http.cors_origins": "Named sites that may call this API from a browser, e.g. `https://ha.example.com`. Anything listed here can do everything this page can do — skip pictures, change settings, remove photographs — on behalf of anyone who visits it while on your network. Leave it empty unless you are embedding the API somewhere. `*` is refused: it would grant that to every site on the web.",
     "input.keyboard": "A keyboard plugged into the Pi, read straight from evdev.",
     "input.touch": "A touchscreen: tap right half for next, left for previous.",
@@ -245,6 +253,8 @@ LABELS = {
     "http.allow_delete": "Remove pictures from the network",
     "http.cors_origins": "Sites allowed to call this API",
     "http.allowed_hosts": "Extra names the frame answers to",
+    "mcp.enabled": "Let an assistant connect",
+    "mcp.allow_destructive": "Also allow remove, restart, shut down and update",
     "library.prune_max_fraction": "Most of the index one scan may drop",
     "gpio_pull_up": "GPIO pull-up",
     "gpio_buttons": "GPIO buttons",
@@ -437,7 +447,7 @@ def redact(data: dict) -> dict:
 #: the config file and takes effect when the frame restarts, and the page says
 #: so rather than leaving the owner to wonder why nothing happened.
 LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "health", "network",
-                 "sync", "updates"}
+                 "sync", "updates", "mcp"}
 LIVE_KEYS = {
     "display.brightness", "display.background",
     "library.subfolder", "logging.level",

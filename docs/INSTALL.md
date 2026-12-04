@@ -317,6 +317,52 @@ switch, next/previous/rescan/remove buttons, an interval number, transition and
 order selectors, and sensors for the current picture and library size. No YAML
 on the Home Assistant side.
 
+### An AI assistant (Claude)
+
+The frame can answer the Model Context Protocol, so an assistant such as
+Claude can look at it and drive it: *what is on the frame right now?*, *show
+only the pictures from Lisbon*, *make the pictures change every two minutes*.
+
+1. In the frame's settings, open **AI assistants (MCP)** under *Rarely needed*
+   and tick **Let an assistant connect**. It takes effect at once. The frame now
+   answers at `http://<frame>:9000/mcp`.
+2. On the computer the assistant runs on, copy `tools/mcp_bridge.py` from this
+   repository somewhere permanent. It needs nothing but the `python3` the
+   computer already has.
+3. In the Claude desktop app, open **Settings → Developer → Edit Config** and add
+   the frame to `claude_desktop_config.json`:
+
+   ```json
+   {
+     "mcpServers": {
+       "picframe3": {
+         "command": "/usr/bin/python3",
+         "args": ["/Users/you/picframe3/mcp_bridge.py",
+                  "http://picture-frame.local:9000/mcp"]
+       }
+     }
+   }
+   ```
+
+   Use the frame's own name or address. If you set a login
+   (`http.auth_user`), put it in the address:
+   `http://user:password@picture-frame.local:9000/mcp`.
+4. Quit and reopen the Claude desktop app. The frame's tools appear under the
+   name `picframe3`.
+
+The assistant can look (status, the photograph, a screenshot, the library,
+health, settings) and drive (next, pause, show a picture, screen on and off,
+captions, filters, change a setting). It cannot change the web interface's own
+settings, the MCP switches or any password. Removing the picture on screen,
+restarting, shutting down and installing an update are only offered once you
+also tick **Also allow remove, restart, shut down and update**; Remove then
+still obeys *Remove pictures from the network*. Emptying the trash is never
+offered.
+
+The bridge only works while the computer it runs on is on the same network as
+the frame. Do not forward port 9000 to the internet to get around that: the
+web interface has no password by default, and neither does `/mcp`.
+
 ---
 
 ## Keeping it updated

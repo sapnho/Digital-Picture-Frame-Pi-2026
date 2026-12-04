@@ -121,6 +121,11 @@ the Pi and nothing to rebuild when Mesa updates.
 - **The picture itself in Home Assistant** — the photograph on the frame is
   published as an image entity, so a dashboard card shows what is on the wall
   with no camera to set up and nothing shared over the network
+- **An AI assistant can drive it** — switch on MCP in the settings and Claude
+  (or any other MCP client) can see the photograph on the wall, search the
+  library, skip, pause, filter and change settings, through the same door and
+  with the same refusals as the web page. Off by default; removing, restarting
+  and shutting down need a second switch, and emptying the trash is never offered
 - **Screenshots of the frame itself** — it reads its own framebuffer back, so
   what is on the wall can be captured with `curl` or one button in the web UI
 - Keyboard, touchscreen gestures, mouse, and GPIO buttons — read from evdev, so

@@ -380,6 +380,20 @@ class UpdatesConfig:
 
 
 @dataclass
+class McpConfig:
+    """Letting an AI assistant such as Claude drive the frame (MCP)."""
+
+    #: Answer the Model Context Protocol at ``/mcp`` on the web interface's
+    #: port.  Off by default: nothing answers there until somebody decides
+    #: an assistant may look at and change the frame.
+    enabled: bool = False
+    #: Also offer the tools that are hard to take back: removing the picture
+    #: on screen, restarting, powering the Pi off and installing an update.
+    #: Emptying the trash is never offered, whatever this says.
+    allow_destructive: bool = False
+
+
+@dataclass
 class LoggingConfig:
     level: str = "INFO"
     file: str = ""
@@ -401,6 +415,7 @@ class Config:
     health: HealthConfig = field(default_factory=HealthConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
     updates: UpdatesConfig = field(default_factory=UpdatesConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
 
     #: Where this config was loaded from, for ``save()``.

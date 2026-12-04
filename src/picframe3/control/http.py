@@ -821,34 +821,7 @@ class HttpServer:
         async def removed(include_restored: bool = Query(False),
                           include_purged: bool = Query(False),
                           limit: int = Query(200, le=2000)):
-            log = self.app.removals
-            if log is None:
-                return []
-            # Which are still being held out, and which have turned up on the
-            # disk again.  One query for the page rather than one per row: the
-            # holds table is small, and the page draws two hundred.
-            holds = ({h["stored_as"]: h for h in self.app.library.holds()}
-                     if self.app.library is not None else {})
-
-            def came_back(entry) -> bool:
-                hold = holds.get(entry.get("stored_as") or "")
-                return bool(hold and (hold.get("seen_count") or 0))
-
-            # A picture that has turned up again is listed whatever the two
-            # filters say, and first.  It is the one row that asks for a
-            # decision, and the note at the top counts it: the four on
-            # Wolfgang's frame had been deleted for good, so the note counted
-            # rows the page then hid (30 Nov 2026).
-            entries = [
-                e for e in log.entries(include_restored=True, include_purged=True,
-                                       newest_first=True)
-                if came_back(e)
-                or ((include_restored or not e.get("restored_at"))
-                    and (include_purged or not e.get("purged_at")))
-            ]
-            entries.sort(key=lambda e: not came_back(e))     # stable: newest first within
-            return [_removal(e, log.folder, holds.get(e.get("stored_as") or ""))
-                    for e in entries[:limit]]
+            return self._removed_rows(include_restored, include_purged, limit)
 
         @api.get("/api/removed/summary", dependencies=guard)
         async def removed_summary():
@@ -1057,6 +1030,47 @@ class HttpServer:
         async def health():
             return {"ok": True, "uptime": round(time.monotonic() - self.app.started, 1)}
 
+        # -- an AI assistant (MCP) -------------------------------------
+        # Outside /api/ so the catch-all below can never swallow it, and
+        # registered on every frame so that switching mcp.enabled on in the
+        # settings works without a restart; while it is off, /mcp is a 404.
+        from .mcp import McpEndpoint
+
+        self.mcp = McpEndpoint(self)
+
+        def mcp_off() -> Response | None:
+            if self.app.config.mcp.enabled:
+                return None
+            return Response("MCP is switched off on this frame (mcp.enabled)\n",
+                            status_code=404, media_type="text/plain; charset=utf-8")
+
+        @api.post("/mcp", dependencies=guard, include_in_schema=False)
+        async def mcp_post(request: Request):
+            off = mcp_off()
+            if off is not None:
+                return off
+            try:
+                message = json.loads(await request.body() or b"null")
+            except ValueError:
+                return Response(json.dumps({"jsonrpc": "2.0", "id": None, "error": {
+                    "code": -32700, "message": "the body is not JSON"}}),
+                    status_code=400, media_type="application/json")
+            if isinstance(message, list):        # a batch, from an older client
+                answers = [a for a in [await self.mcp.handle(m) for m in message] if a]
+                answer: Any = answers or None
+            else:
+                answer = await self.mcp.handle(message)
+            if answer is None:                   # only notifications
+                return Response(status_code=202)
+            return Response(json.dumps(answer, ensure_ascii=False, default=str),
+                            media_type="application/json")
+
+        @api.api_route("/mcp", methods=["GET", "DELETE"], dependencies=guard,
+                       include_in_schema=False)
+        async def mcp_other():
+            # No event stream and no sessions: the spec's answer for both is 405.
+            return mcp_off() or Response(status_code=405, headers={"Allow": "POST"})
+
         # -- the catch-all, and it has to be last ----------------------
         # Starlette matches routes in registration order, so this one swallows
         # every single-segment /api/... POST declared after it.  It used to sit
@@ -1112,6 +1126,42 @@ class HttpServer:
     # ------------------------------------------------------------------
     # Work that is too slow for the render loop
     # ------------------------------------------------------------------
+    def _removed_rows(self, include_restored: bool = False,
+                      include_purged: bool = False, limit: int = 200) -> list[dict]:
+        """The Removed tab's rows: the journal, with the pictures that came back first.
+
+        Shared by ``GET /api/removed`` and the MCP endpoint, so the two can
+        never list a different set of rows.
+        """
+        log = self.app.removals
+        if log is None:
+            return []
+        # Which are still being held out, and which have turned up on the
+        # disk again.  One query for the page rather than one per row: the
+        # holds table is small, and the page draws two hundred.
+        holds = ({h["stored_as"]: h for h in self.app.library.holds()}
+                 if self.app.library is not None else {})
+
+        def came_back(entry) -> bool:
+            hold = holds.get(entry.get("stored_as") or "")
+            return bool(hold and (hold.get("seen_count") or 0))
+
+        # A picture that has turned up again is listed whatever the two
+        # filters say, and first.  It is the one row that asks for a
+        # decision, and the note at the top counts it: the four on
+        # Wolfgang's frame had been deleted for good, so the note counted
+        # rows the page then hid (30 Nov 2026).
+        entries = [
+            e for e in log.entries(include_restored=True, include_purged=True,
+                                   newest_first=True)
+            if came_back(e)
+            or ((include_restored or not e.get("restored_at"))
+                and (include_purged or not e.get("purged_at")))
+        ]
+        entries.sort(key=lambda e: not came_back(e))     # stable: newest first within
+        return [_removal(e, log.folder, holds.get(e.get("stored_as") or ""))
+                for e in entries[:limit]]
+
     def _filters_payload(self) -> dict[str, Any]:
         """Everything the filter panel draws itself from.  Called in a thread."""
         return {

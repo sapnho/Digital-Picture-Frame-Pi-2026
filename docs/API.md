@@ -259,6 +259,48 @@ curl -XPOST http://frame.local:9000/api/command \
 curl -N http://frame.local:9000/api/events
 ```
 
+## MCP
+
+With `mcp.enabled`, the frame answers the
+[Model Context Protocol](https://modelcontextprotocol.io) at `POST /mcp`, on the
+web interface's port. It is stateless Streamable HTTP with JSON answers only:
+`initialize`, `ping`, `tools/list` and `tools/call`; `GET` and `DELETE` are
+405 (no event stream, no sessions). It sits behind the same guard as `/api/*`:
+the `Host` check, the `Origin` check, the body limit and the login if one is
+set. While `mcp.enabled` is off, `/mcp` is a 404. Both switches are read on
+every request, so changing them needs no restart.
+
+Every tool submits the same command as the web page or calls the same function
+a route calls; `source` is `mcp` in the log.
+
+| tool | does | |
+|---|---|---|
+| `frame_status` | what is on screen, paused, screen and brightness, captions, filters, counts | read |
+| `current_picture` | the photograph's details plus the picture as a JPEG (`size` 256–2048) | read |
+| `screenshot` | the panel as a JPEG, at most 1280 px | read |
+| `search_library` | `query`, `folder`, `only_selected`, `limit`, `offset`; returns library ids | read |
+| `library_overview` | counts, folders, tags, places and the filter in force | read |
+| `preview_filters` | how many pictures a filter would select | read |
+| `removed_pictures` | the removal journal, the pictures that came back first | read |
+| `health` | temperature, load, memory, disk, power, network, update | read |
+| `get_settings` | settings (passwords masked) and when each takes effect | read |
+| `playback` | `next`, `previous`, `pause`, `resume` | |
+| `show_picture` | `jump` to a library id | |
+| `display` | `power` on/off and/or `brightness` 0–100 | |
+| `captions` | `show` (for `seconds`) or `hide` | |
+| `set_filters` | `tags`, `match_all_tags`, `folder`, `place`, `date_window`, `reset` | |
+| `change_setting` | one dotted key; `save` writes the config file. Not `http.*`, `mcp.*` or passwords | |
+| `rescan` | walk the picture folders now | |
+| `show_again`, `restore_picture` | the Removed tab's two buttons | |
+| `remove_current_picture` | `delete`; also obeys `http.allow_delete` | needs `mcp.allow_destructive` |
+| `restart`, `shutdown`, `install_update` | save first, then as the buttons do | needs `mcp.allow_destructive` |
+
+Emptying the trash and deleting a removed picture for good are not tools.
+
+An MCP client that only starts local programs (the Claude desktop app) reaches
+the frame through `tools/mcp_bridge.py`, a stdin/stdout to HTTP relay with no
+dependencies; see [INSTALL.md](INSTALL.md#an-ai-assistant-claude).
+
 ## MQTT
 
 Topics, with `mqtt.topic_prefix` defaulting to `picframe` and `device_id` to

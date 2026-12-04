@@ -247,6 +247,15 @@ Whether the frame looks for a newer version of itself. A note beside the version
 |---|---|---|---|
 | `check` | boolean | `True` | Once a day, compare this version with the one on GitHub and, when there is a newer one, say so at the foot of this page. No notification, nothing on the screen or in Home Assistant. Off means the frame never contacts GitHub. |
 
+## `mcp`
+
+Letting an AI assistant such as Claude look at the frame and drive it, through the Model Context Protocol at `/mcp` on this page’s own address. It goes through the same door as this page: the same names it answers to, the same login if one is set, and Remove still obeys *Remove pictures from the network*.
+
+| key | type | default | |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Answer at `http://<this frame>:9000/mcp`. An assistant connected there can see what is on the screen, search the library, skip, pause, filter, switch the screen and change settings — everything on this page except the web interface's own settings, this section and the passwords. Off by default; takes effect at once, no restart. |
+| `allow_destructive` | boolean | `False` | Also offer removing the picture on screen, restarting, shutting the Pi down and installing an update. Off leaves those to this page and Home Assistant. Emptying the trash or deleting a removed picture for good is never offered to an assistant. |
+
 ## `logging`
 
 Where log output goes.
