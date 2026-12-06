@@ -73,18 +73,27 @@ ALIASES = {
 
 RGB = tuple[int, int, int]
 
-#: Where the light on the mat comes from.  ``top_left`` is a framed print on a
-#: wall with the window up and to the left: the mat shades the print along its
-#: top and left edges only, and the cut edges are dark at the top left and
-#: bright at the bottom right.  ``even`` is the look before 3.17.0, a shadow of
-#: equal depth on all four sides -- which no single lamp makes, and which
-#: owners coming from picframe read as a grey ring round every photograph.
-LIGHTS = ("top_left", "even")
+#: Where the light on the mat comes from.  ``lamp`` is a framed print under a
+#: single lamp up and to the left: the board is only a millimetre or two
+#: thick, so the shadow it casts onto the print is a thin, nearly black line
+#: along the top and left edges, and the bottom and right edges of the opening
+#: catch a little light.  That is the look the old picframe drew (Peter
+#: Dewdney's second mail, 3.22.0).  ``top_left`` is the same direction with a
+#: soft, wide shadow, as by a window (3.17.0).  ``even`` is the look before
+#: 3.17.0, a shadow of equal depth on all four sides -- which no single lamp
+#: makes, and which owners coming from picframe read as a grey ring round
+#: every photograph.  In every case the cut edges of a chamfered opening are
+#: shaded as ``_BEVEL_SHADES`` says.
+LIGHTS = ("lamp", "top_left", "even")
 
 LIGHT_LABELS = {
-    "top_left": "From the top left, like a framed print on a wall",
+    "lamp": "A lamp from the top left: a thin, sharp shadow, like a print under a ceiling light",
+    "top_left": "Soft light from the top left, like a print by a window",
     "even": "Even all round, a soft shadow on every edge",
 }
+
+#: What a value that is not in ``LIGHTS`` is taken as.
+DEFAULT_LIGHT = "lamp"
 
 
 @dataclass
@@ -104,8 +113,8 @@ class MatStyle:
     auto_inner_color: bool = True
     shadow: bool = True
     bevel_width: int = 5
-    #: One of ``LIGHTS``; anything else is taken as ``top_left``.
-    light: str = "top_left"
+    #: One of ``LIGHTS``; anything else is taken as ``DEFAULT_LIGHT``.
+    light: str = DEFAULT_LIGHT
     #: Mat only when the image and the screen disagree about shape by more
     #: than this (0 = always mat, 1 = never, -1 = always).
     tolerance: float = 0.01
@@ -302,6 +311,7 @@ def _drop_shadow(canvas: Image.Image, box: tuple[int, int, int, int],
 #: as they were for anyone who prefers that look; read as light, they belong to
 #: a raised edge rather than a cut one.
 _BEVEL_SHADES = {
+    "lamp": (0.74, 0.86, 1.12, 1.22),
     "top_left": (0.74, 0.86, 1.12, 1.22),
     "even": (1.22, 1.12, 0.86, 0.74),
 }
@@ -318,7 +328,7 @@ def _bevel(canvas: Image.Image, box: tuple[int, int, int, int], width: int,
     if width <= 0:
         return
     x0, y0, x1, y1 = box
-    top, left, right, bottom = _BEVEL_SHADES.get(light, _BEVEL_SHADES["top_left"])
+    top, left, right, bottom = _BEVEL_SHADES.get(light, _BEVEL_SHADES[DEFAULT_LIGHT])
     draw = ImageDraw.Draw(canvas)
     faces = (
         ([(x0, y0), (x1, y0), (x1 - width, y0 + width), (x0 + width, y0 + width)], top),
@@ -359,6 +369,40 @@ def _inner_shadow(canvas: Image.Image, box: tuple[int, int, int, int],
         mask = mask.filter(ImageFilter.GaussianBlur(radius)).crop(
             (pad, pad, pad + x1 - x0, pad + y1 - y0))
     canvas.paste(Image.new("RGB", mask.size, (0, 0, 0)), (x0, y0), mask)
+
+
+def _cast_shadow(canvas: Image.Image, box: tuple[int, int, int, int],
+                 unit: float = 1.0, opacity: int = 200) -> None:
+    """The shadow a mat casts onto the print under one lamp up and to the left.
+
+    A real board is a millimetre or two thick, so the shadow is barely wider
+    than that and nearly black, with only a hint of a soft edge: about 4
+    pixels on a 1080-line screen, blurred by one.  The bottom and right edges
+    of the opening face the lamp, so a faint light line runs along them
+    instead.  Close to what the old picframe drew with its nine-patches.
+    """
+    x0, y0, x1, y1 = box
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return
+    depth = max(2, round(4 * unit))
+    blur = max(1, round(unit))
+    # Drawn on a larger sheet and cropped, as in _inner_shadow, so the blur
+    # has room at the outer edge and the band starts at full strength there.
+    pad = depth * 4
+    mask = Image.new("L", (x1 - x0 + 2 * pad, y1 - y0 + 2 * pad), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.rectangle([0, 0, mask.width, pad + depth - 1], fill=opacity)
+    draw.rectangle([0, 0, pad + depth - 1, mask.height], fill=opacity)
+    mask = mask.filter(ImageFilter.GaussianBlur(blur)).crop(
+        (pad, pad, pad + x1 - x0, pad + y1 - y0))
+    canvas.paste(Image.new("RGB", mask.size, (0, 0, 0)), (x0, y0), mask)
+
+    line = Image.new("L", mask.size, 0)
+    width = max(1, round(unit))
+    draw = ImageDraw.Draw(line)
+    draw.rectangle([0, line.height - width, line.width, line.height], fill=55)
+    draw.rectangle([line.width - width, 0, line.width, line.height], fill=55)
+    canvas.paste(Image.new("RGB", line.size, (255, 255, 255)), (x0, y0), line)
 
 
 def _hairline(canvas: Image.Image, box: tuple[int, int, int, int], color: RGB) -> None:
@@ -405,7 +449,7 @@ def apply(
     sw, sh = screen_size
     rng = random.Random(seed or "picframe3")
     chosen = style.resolved_style(rng)
-    light = style.light if style.light in LIGHTS else "top_left"
+    light = style.light if style.light in LIGHTS else DEFAULT_LIGHT
 
     outer = style.outer_color
     inner = style.inner_color
@@ -495,7 +539,11 @@ def apply(
             _bevel(canvas, outer_box, bevel, inner if core else outer, light)
 
         canvas.paste(img, pos)
-        if not floating:
+        if floating:
+            pass
+        elif light == "lamp":
+            _cast_shadow(canvas, photo_box, unit)
+        else:
             _inner_shadow(canvas, photo_box, radius=max(3, int(6 * unit)), light=light)
         _hairline(canvas, (photo_box[0] - 1, photo_box[1] - 1,
                            photo_box[2], photo_box[3]), inner)

@@ -1,7 +1,7 @@
 import pathlib
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops
 
 from picframe3.media import mat, prepare
 from picframe3.media.metadata import PhotoMeta
@@ -498,16 +498,22 @@ def test_the_mat_tolerance_is_the_share_of_the_screen_left_empty():
 # -- where the light on the mat comes from (Peter Dewdney's mail, 3.17.0) ----
 
 def _lit(style: str, light: str | None):
-    """A white print on a flat grey board, so every shade is the mat's doing."""
+    """A white print on a flat grey board, so every shade is the mat's doing.
+
+    The print's box is where a white and a black print give different
+    pictures -- not where it is bright, which a dark shadow would shrink.
+    """
     kwargs = {} if light is None else {"light": light}
-    out = mat.apply([_photo(900, 1200, (255, 255, 255))], (1920, 1080),
-                    mat.MatStyle(style=style, texture=False,
-                                 outer_color=(100, 100, 100), inner_color=(60, 60, 60),
-                                 **kwargs))
-    grey = out.convert("L")
-    xs = [x for x in range(grey.width) if grey.getpixel((x, grey.height // 2)) > 150]
-    ys = [y for y in range(grey.height) if grey.getpixel((grey.width // 2, y)) > 150]
-    box = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+
+    def draw(colour):
+        return mat.apply([_photo(900, 1200, colour)], (1920, 1080),
+                         mat.MatStyle(style=style, texture=False,
+                                      outer_color=(100, 100, 100),
+                                      inner_color=(60, 60, 60), **kwargs)).convert("L")
+
+    grey = draw((255, 255, 255))
+    box = ImageChops.difference(grey, draw((0, 0, 0))).point(
+        lambda v: 255 if v > 20 else 0).getbbox()
     return grey, box
 
 
@@ -519,11 +525,10 @@ def _edges(grey, box, inset=3):
             grey.getpixel((x1 - 1 - inset, cy)), grey.getpixel((cx, y1 - 1 - inset)))
 
 
-def test_by_default_the_light_comes_from_the_top_left():
+def test_soft_light_from_the_top_left_shades_only_the_top_and_left():
     """The mat shades the print along the top and left edges only, the way a
     framed print by a window looks -- not a grey ring on all four sides."""
-    assert mat.MatStyle().light == "top_left"
-    grey, box = _lit("single", None)
+    grey, box = _lit("single", "top_left")
     top, left, right, bottom = _edges(grey, box)
     centre = grey.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
     assert top < centre - 30 and left < centre - 30, "no shadow on the lit side"
@@ -553,20 +558,83 @@ def test_the_cut_edges_are_dark_at_the_top_left_and_bright_at_the_bottom_right()
         "even must stay exactly the look it was"
 
 
-def test_an_unknown_light_is_taken_as_top_left():
+def test_an_unknown_light_is_taken_as_the_default():
     assert list(_lit("single_bevel", "sideways")[0].getdata()) == \
-        list(_lit("single_bevel", "top_left")[0].getdata())
+        list(_lit("single_bevel", mat.DEFAULT_LIGHT)[0].getdata())
 
 
-def test_the_light_is_a_setting_with_two_choices():
+def test_the_light_is_a_setting_with_three_choices():
     from picframe3 import uischema
     from picframe3.config import Config
 
     config = Config()
-    assert config.viewer.mat_light == "top_left"
+    assert config.viewer.mat_light == "lamp" == mat.DEFAULT_LIGHT
     config.set("viewer.mat_light", "Even")
     assert config.viewer.mat_light == "even"
     with pytest.raises(ValueError):
         config.set("viewer.mat_light", "sideways")
     names = [o["name"] for o in uischema._options()["mat-light"]]
     assert names == list(mat.LIGHTS) == uischema.CHOICES["viewer.mat_light"]
+
+
+# -- a lamp: the thin, sharp shadow (Peter Dewdney's second mail, 3.22.0) ----
+
+def _profile(grey, box, n=30):
+    """Brightness going into the print from its top edge and from its bottom
+    edge, down the middle: two lists of ``n`` values, edge first."""
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) // 2
+    return ([grey.getpixel((cx, y0 + i)) for i in range(n)],
+            [grey.getpixel((cx, y1 - 1 - i)) for i in range(n)])
+
+
+def test_by_default_a_lamp_casts_a_thin_dark_shadow():
+    """Under one lamp a board a millimetre or two thick casts a shadow barely
+    wider than that, and nearly black: not a soft band twenty pixels deep."""
+    assert mat.MatStyle().light == "lamp"
+    grey, box = _lit("single", None)
+    centre = grey.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+    from_top, _ = _profile(grey, box)
+    assert from_top[1] < centre * 0.4, "the shadow at the edge is not dark"
+    assert all(v >= centre - 3 for v in from_top[8:]), "the shadow is too wide"
+
+    soft_top, _ = _profile(*_lit("single", "top_left"))
+    assert from_top[1] < soft_top[1] - 60, "no darker than the soft shadow"
+    assert soft_top[10] < centre - 20, "the soft shadow should stay as it was"
+
+
+def test_a_lamp_shades_the_top_and_left_and_lights_the_bottom_and_right():
+    grey, box = _lit("single", "lamp")
+    top, left, right, bottom = _edges(grey, box, inset=1)
+    centre = grey.getpixel(((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+    assert top < centre * 0.4 and left < centre * 0.4
+    assert right >= centre - 3 and bottom >= centre - 3
+    # The light line lies on the print's last row and column: on a white
+    # print it cannot get brighter, so look for it on a dark one.
+    dark = mat.apply([_photo(900, 1200, (40, 40, 40))], (1920, 1080),
+                     mat.MatStyle(style="single", texture=False, light="lamp",
+                                  outer_color=(100, 100, 100),
+                                  inner_color=(60, 60, 60))).convert("L")
+    x0, y0, x1, y1 = box
+    cy = (y0 + y1) // 2
+    assert dark.getpixel((x1 - 1, cy)) > dark.getpixel((x1 - 10, cy)) + 10
+
+
+def test_the_lamp_shadow_grows_with_the_screen():
+    """Drawn to the panel's size, like everything else on the mat, so a 4K
+    frame does not get a hairline."""
+    def width(screen):
+        def draw(colour):
+            return mat.apply([_photo(900, 1200, colour)], screen,
+                             mat.MatStyle(style="single", texture=False, light="lamp",
+                                          outer_color=(100, 100, 100),
+                                          inner_color=(60, 60, 60))).convert("L")
+        grey = draw((255, 255, 255))
+        x0, y0, x1, _ = ImageChops.difference(grey, draw((0, 0, 0))).point(
+            lambda v: 255 if v > 20 else 0).getbbox()
+        cx = (x0 + x1) // 2
+        return sum(1 for y in range(y0, y0 + 40) if grey.getpixel((cx, y)) < 200)
+
+    small, large = width((1920, 1080)), width((3840, 2160))
+    assert 3 <= small <= 6
+    assert large >= 2 * small - 1

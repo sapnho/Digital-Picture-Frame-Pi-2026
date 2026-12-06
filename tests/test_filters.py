@@ -362,3 +362,86 @@ def test_the_grid_pages(client):
     second = client.get("/api/library/photos?limit=2&offset=2").json()
     assert first and second
     assert not {r["id"] for r in first} & {r["id"] for r in second}
+
+
+# -- folders that only hold other folders (Peter Dewdney's mail, 3.22.0) -----
+
+@pytest.fixture
+def nested(frame, photo_dir):
+    """South_Africa/South_Africa_2004/{Cango_caves,Cape_Town}, nothing loose
+    in the two folders above them, and a neighbour whose name merely starts
+    the same."""
+    from PIL import Image
+
+    for folder, n in (("South_Africa/South_Africa_2004/Cango_caves", 2),
+                      ("South_Africa/South_Africa_2004/Cape_Town", 3),
+                      ("South_Africa_old", 1)):
+        (photo_dir / folder).mkdir(parents=True)
+        for i in range(n):
+            Image.new("RGB", (1600, 1000), (30 * i, 90, 160)).save(
+                photo_dir / folder / f"p{i}.jpg")
+    frame.scanner.scan()
+    return frame
+
+
+def test_the_folders_above_the_pictures_are_offered_too(nested):
+    choices = nested.folder_choices()
+    assert "South_Africa" in choices
+    assert "South_Africa/South_Africa_2004" in choices
+    assert "South_Africa/South_Africa_2004/Cango_caves" in choices
+    assert choices == sorted(set(choices))
+
+
+def test_a_folder_above_counts_everything_below_it(nested):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from picframe3.control.http import HttpServer
+
+    client = TestClient(HttpServer(nested, nested.config.http).api)
+    counts = {f["name"]: f["count"] for f in client.get("/api/filters").json()["folders"]}
+    assert counts["South_Africa/South_Africa_2004"] == 5
+    assert counts["South_Africa/South_Africa_2004/Cape_Town"] == 3
+    # The filter matches the name anywhere in the path, on purpose (typing
+    # "2024" catches every folder from that year), so the count says so too.
+    assert counts["South_Africa"] == 6
+
+
+def test_choosing_a_folder_above_shows_the_whole_trip(nested):
+    """And the dropdown's count is what the frame then shows."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from picframe3.control.http import HttpServer
+
+    client = TestClient(HttpServer(nested, nested.config.http).api)
+    counts = {f["name"]: f["count"] for f in client.get("/api/filters").json()["folders"]}
+    for name in ("South_Africa/South_Africa_2004", "South_Africa", "2024"):
+        nested.set_filters({"folder": name})
+        assert nested.playlist.size == counts[name], name
+
+
+def test_the_library_grid_offers_and_opens_a_folder_above(nested, photo_dir):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from picframe3.control.http import HttpServer
+
+    client = TestClient(HttpServer(nested, nested.config.http).api)
+    trip = str(photo_dir / "South_Africa" / "South_Africa_2004")
+    folders = {f["path"]: f["count"] for f in client.get("/api/library/folders").json()}
+    assert folders[trip] == 5
+    assert folders[str(photo_dir / "South_Africa")] == 5
+    assert str(photo_dir) not in folders, "the picture folder itself is 'All folders'"
+
+    rows = client.get("/api/library/photos", params={"folder": trip, "limit": 100}).json()
+    assert len(rows) == 5
+    assert {r["folder"].rsplit("/", 1)[-1] for r in rows} == {"Cango_caves", "Cape_Town"}
+
+    above = str(photo_dir / "South_Africa")
+    rows = client.get("/api/library/photos", params={"folder": above, "limit": 100}).json()
+    assert len(rows) == 5, "South_Africa_old must not be counted as inside"
+
+    rows = client.get("/api/library/photos",
+                      params={"folder": trip, "q": "p0", "limit": 100}).json()
+    assert {r["folder"].rsplit("/", 1)[-1] for r in rows} == {"Cango_caves", "Cape_Town"}

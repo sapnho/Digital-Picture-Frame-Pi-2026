@@ -125,9 +125,10 @@ class ViewerConfig:
     #: own colour taken from the photograph.
     mat_auto_inner_color: bool = True
     mat_bevel_width: int = 5
-    #: Where the light on the mat comes from: ``top_left`` (a print on a wall
-    #: by a window) or ``even`` (the same soft shadow on every edge).
-    mat_light: str = "top_left"
+    #: Where the light on the mat comes from: ``lamp`` (a thin, sharp shadow
+    #: under one lamp up and to the left), ``top_left`` (the same direction,
+    #: soft, as by a window) or ``even`` (the same soft shadow on every edge).
+    mat_light: str = "lamp"
 
     font: str | None = None
     show_text: list[str] = field(

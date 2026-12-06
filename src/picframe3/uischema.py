@@ -117,7 +117,7 @@ NOTES = {
     "viewer.mat_inner_texture": "Usually off: smooth card against the textured board.",
     "viewer.mat_auto_inner_color": "Off makes the inner mat a darker shade of the outer instead of its own colour from the photograph.",
     "viewer.mat_bevel_width": "The chamfered cut of the opening, in pixels at 1080p, for the `*_bevel` styles.",
-    "viewer.mat_light": "**From the top left** is a framed print on a wall by a window: the mat shades the photograph along its top and left edges, and the cut edges of the opening are dark at the top left and bright at the bottom right. **Even all round** puts the same soft shadow on all four edges of the photograph, the look before 3.17.0. The float styles sit on the board and have no shadow inside the opening either way.",
+    "viewer.mat_light": "**A lamp from the top left** is a framed print under a ceiling light: the mat casts a thin, nearly black shadow along the top and left edges of the photograph, and the bottom and right edges of the opening catch a little light. **Soft light from the top left** is the same direction with a wide, soft shadow, as by a window. **Even all round** puts the same soft shadow on all four edges of the photograph, the look before 3.17.0. In all three the cut edges of a chamfered opening are dark at the top left and bright at the bottom right. The float styles sit on the board and have no shadow inside the opening either way.",
     "viewer.font": "Path to a .ttf. Empty finds DejaVu, Noto or Liberation.",
     "viewer.show_text": "What is written over the picture, in the order it is written.",
     "viewer.text_separator": "Written between the caption elements.",
@@ -530,7 +530,7 @@ CHOICES: dict[str, list[str]] = {
     "viewer.clock_position": ["TL", "TC", "TR", "BL", "BC", "BR"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "sync.folder_type": ["sendreceive", "receiveonly", "sendonly"],
-    "viewer.mat_light": ["top_left", "even"],
+    "viewer.mat_light": ["lamp", "top_left", "even"],
 }
 
 #: Controls that need a list of options built at runtime.

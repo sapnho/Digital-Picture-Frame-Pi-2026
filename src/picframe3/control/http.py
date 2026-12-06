@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 from ..config import HttpConfig
 from ..events import Action, Command
 from ..install import install_hint
+from ..library.db import like_escape
 
 _log = logging.getLogger(__name__)
 
@@ -768,7 +769,7 @@ class HttpServer:
 
         @api.get("/api/library/folders", dependencies=guard)
         async def folders():
-            rows = await _in_thread(self.app.library.folders)
+            rows = await _in_thread(self._library_folders)
             return [{"path": p, "count": n} for p, n in rows]
 
         @api.get("/api/library/tags", dependencies=guard)
@@ -1245,17 +1246,22 @@ class HttpServer:
         page of 120 there made a folder look empty whenever its pictures were
         not among the newest 120 (issue #5).
         """
+        folder = folder.rstrip("/")
         if folder and not selected and not q:
+            # The folder and everything below it, so a folder that only holds
+            # other folders shows all of them (3.22.0).
             return self.app.library.query(
-                "SELECT * FROM files WHERE hidden=0 AND folder=? "
+                "SELECT * FROM files WHERE hidden=0 AND "
+                "(folder=? OR folder LIKE ? ESCAPE '\\') "
                 "ORDER BY COALESCE(taken_at, mtime) DESC LIMIT ? OFFSET ?",
-                (folder, limit, offset),
+                (folder, like_escape(folder) + "/%", limit, offset),
             )
         if folder:
             # Search and the selection have their own reach; read further and
             # trim to the folder, the way a search inside the selection does.
             records = self._photos(q, min(limit * 10, 2000), offset, selected)
-            return [r for r in records if r.folder == folder][:limit]
+            return [r for r in records
+                    if r.folder == folder or r.folder.startswith(folder + "/")][:limit]
         if selected:
             # Exactly what the slideshow is drawing from, in the same order
             # the grid shows everything else: newest first.  A search inside
@@ -1313,13 +1319,36 @@ class HttpServer:
 
     # ------------------------------------------------------------------
     def _folder_counts(self) -> list[tuple[str, int]]:
-        """The folder dropdown's options: short names, with a count each."""
+        """The folder dropdown's options: short names, with a count each.
+
+        Counted the way the filter chooses, by the name anywhere in the path,
+        so the number is what the frame then shows: a folder's count includes
+        the folders below it (3.22.0).
+        """
         counts: dict[str, int] = {}
         wanted = set(self.app.folder_choices())
         for path, count in self.app.library.folders():
             for name in wanted:
-                if path == name or path.endswith("/" + name):
+                if name in path:
                     counts[name] = counts.get(name, 0) + count
+        return sorted(counts.items())
+
+    def _library_folders(self) -> list[tuple[str, int]]:
+        """The library grid's folder dropdown: every folder with pictures, and
+        the folders above them up to the picture folders themselves, each with
+        the number of pictures in it and below it.  Called in a thread."""
+        roots = [os.path.expanduser(p).rstrip("/")
+                 for p in self.app.config.library.picture_folders]
+        counts: dict[str, int] = {}
+        for path, count in self.app.library.folders():
+            counts[path] = counts.get(path, 0) + count
+            root = next((r for r in roots if path.startswith(r + "/")), None)
+            if root is None:
+                continue
+            parent = os.path.dirname(path)
+            while parent != root and parent.startswith(root + "/"):
+                counts[parent] = counts.get(parent, 0) + count
+                parent = os.path.dirname(parent)
         return sorted(counts.items())
 
     def _auth_dependency(self):

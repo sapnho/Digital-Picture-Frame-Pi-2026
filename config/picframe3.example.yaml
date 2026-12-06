@@ -145,13 +145,16 @@ viewer:
   # The chamfered cut of the opening, in pixels at 1080p, for the *_bevel
   # styles.
   mat_bevel_width: 5
-  # **From the top left** is a framed print on a wall by a window: the mat
-  # shades the photograph along its top and left edges, and the cut edges of
-  # the opening are dark at the top left and bright at the bottom right.
-  # **Even all round** puts the same soft shadow on all four edges of the
-  # photograph, the look before 3.17.0. The float styles sit on the board
-  # and have no shadow inside the opening either way.
-  mat_light: top_left
+  # **A lamp from the top left** is a framed print under a ceiling light:
+  # the mat casts a thin, nearly black shadow along the top and left edges
+  # of the photograph, and the bottom and right edges of the opening catch a
+  # little light. **Soft light from the top left** is the same direction
+  # with a wide, soft shadow, as by a window. **Even all round** puts the
+  # same soft shadow on all four edges of the photograph, the look before
+  # 3.17.0. In all three the cut edges of a chamfered opening are dark at
+  # the top left and bright at the bottom right. The float styles sit on the
+  # board and have no shadow inside the opening either way.
+  mat_light: lamp
   font: null              # Path to a .ttf. Empty finds DejaVu, Noto or Liberation.
   # What is written over the picture, in the order it is written.
   show_text: [title, caption, date, location]

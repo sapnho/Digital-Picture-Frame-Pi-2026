@@ -1069,6 +1069,10 @@ class PicFrame:
         Relative, because ``/home/pi/Pictures/2024/Italy`` is unreadable in a
         Home Assistant select and matches exactly the same pictures as
         ``2024/Italy`` -- the filter looks for the text anywhere in the path.
+
+        The folders above them are offered too, although they hold no picture
+        of their own: ``South_Africa/South_Africa_2004`` shows the whole trip
+        when the pictures are in a folder per day inside it (3.22.0).
         """
         if self.library is None:
             return []
@@ -1076,16 +1080,18 @@ class PicFrame:
                  for p in self.config.library.picture_folders]
         out: list[str] = []
         for path, _count in self.library.folders():
-            relative = path
+            names = [path]          # outside every picture folder: as it is
             for root in roots:
                 if path == root:
-                    relative = ""
+                    names = []
                     break
                 if path.startswith(root + "/"):
-                    relative = path[len(root) + 1:]
+                    parts = path[len(root) + 1:].split("/")
+                    names = ["/".join(parts[:depth]) for depth in range(1, len(parts) + 1)]
                     break
-            if relative and relative not in out:
-                out.append(relative)
+            for name in names:
+                if name not in out:
+                    out.append(name)
         return sorted(out)
 
     def _filters_payload(self) -> dict[str, Any]:

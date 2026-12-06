@@ -197,6 +197,36 @@ A few thousand photographs take a minute or two the first time; after that
 only new and changed files are read. You do not have to run this again — new
 files are noticed within seconds — but it is the quickest way to get going.
 
+### Finding pictures in the Library tab
+
+**Folders.** The folder list offers every folder that holds pictures, and the
+folders above them as well. With `South_Africa/South_Africa_2004/Cango_caves`,
+choosing `South_Africa_2004` shows every picture of the trip, from all the
+folders inside it, and the number beside it counts them all. The same goes for
+the **Folder** list in the filter panel, which decides what the frame shows.
+The **Show only pictures whose path contains this** setting takes any part of
+a path you type, so `2004` there shows every folder with 2004 in its name.
+
+**Search.** The search box looks in the file's path and name, its title and
+caption, its tags and its place name (and in the AI tags, if an assistant has
+tagged your pictures and they are switched on). It works like this:
+
+- Every word you type has to be found. `cango 2004` finds the pictures that
+  have both.
+- A word matches the start of a word, so `lis` finds *Lisbon*. You don't type
+  a `*`; it is always there.
+- Capital letters and accents make no difference: `chateau` finds *Château*.
+- Punctuation separates words. `South_Africa_2004` is searched as the three
+  words *South*, *Africa* and *2004* in that order, so it finds that folder.
+- There is no `OR`, no `NOT` and no wildcard inside a word. Those are typed
+  in as ordinary words.
+- A search shows its best 120 matches. When there are more, add a word or
+  choose a folder first.
+
+With **Only the ones the frame is showing** ticked, the search looks for what
+you typed as one piece of text anywhere in the name, title, caption, place
+and tags of the pictures the frame is showing.
+
 ---
 
 ## Step 4 — Start it
