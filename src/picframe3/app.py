@@ -38,6 +38,13 @@ _log = logging.getLogger(__name__)
 
 #: The least a picture stays up after the slideshow is resumed.
 RESUME_MIN_SECONDS = 3.0
+#: Once the screen is on, the motion sensor leaves it on at least this long.
+#: Waking is a full modeset and the television has to find the HDMI signal
+#: again; a panel cycling every forty seconds looks broken and wears the set.
+MOTION_MIN_ON_SECONDS = 120.0
+#: After the screen goes off, the sensor waits this long before it may wake it
+#: again, so the person who just left does not switch it straight back on.
+MOTION_REARM_SECONDS = 10.0
 
 
 def _encode_png(pixels) -> bytes:
@@ -138,6 +145,18 @@ class PicFrame:
         #: schedule.  The schedule acts on its edges; between them the display
         #: belongs to whoever last touched it.
         self._scheduled_display: bool | None = None
+        #: The motion sensor, as the watcher last saw it (see control/motion.py
+        #: and _apply_motion).  Monotonic times, except the wall-clock copy of
+        #: the last sighting, which is what the page and Home Assistant show.
+        self._motion_detected = False
+        self._motion_seen_at: float | None = None
+        self._motion_seen_wall: float | None = None
+        self._motion_error = ""
+        self._display_on_since = time.monotonic()
+        self._display_off_at: float | None = None
+        #: When somebody last switched the screen by hand.  The sensor leaves
+        #: the screen alone for ``motion.manual_minutes`` after that.
+        self._manual_display_at: float | None = None
         #: The local date the rolling date filter was last resolved for.
         self._window_day = time.strftime("%Y-%m-%d")
         #: Library totals, cached.  state() is rebuilt on every event-stream
@@ -356,6 +375,11 @@ class PicFrame:
         # while disabled, and switching it on in the settings then takes effect
         # at the next check rather than at the next restart.
         tasks.append(asyncio.create_task(self.network.run(), name="network"))
+        # The same for the motion sensor: it claims the pin the moment
+        # `motion.enabled` is ticked, and lets it go when it is unticked.
+        from .control.motion import MotionWatcher
+
+        tasks.append(asyncio.create_task(MotionWatcher(self).run(), name="motion"))
         if cfg.input.gpio_buttons:
             try:
                 from .control.gpio import GpioButtons
@@ -992,6 +1016,10 @@ class PicFrame:
                 else False if action is Action.DISPLAY_OFF
                 else not self.display_on
             )
+            # Whoever sent this -- the page, Home Assistant, a key, a button --
+            # is a person, and the motion sensor leaves their choice alone
+            # for a while (see _apply_motion).
+            self._manual_display_at = time.monotonic()
             self.set_display(want)
         elif action is Action.BRIGHTNESS:
             value = float(payload.get("value", 1.0))
@@ -1535,6 +1563,10 @@ class PicFrame:
         if on == self.display_on:
             return
         self.display_on = on
+        if on:
+            self._display_on_since = time.monotonic()
+        else:
+            self._display_off_at = time.monotonic()
         handled = self.backend.set_power(on) if self.backend else False
         if not handled and self.backlight.available:
             self.backlight.set(self.config.display.brightness if on else 0.0)
@@ -1580,8 +1612,113 @@ class PicFrame:
         if not force and wanted == self._scheduled_display:
             return                       # no edge: a manual switch stands
         self._scheduled_display = wanted
+        # An edge of the schedule is a fresh start for the motion sensor too:
+        # last night's "off, we are watching a film" is not this morning's.
+        self._manual_display_at = None
         if wanted != self.display_on:
             self.set_display(wanted)
+
+    # ------------------------------------------------------------------
+    # Motion sensor
+    # ------------------------------------------------------------------
+    def note_motion(self, detected: bool, now: float | None = None) -> None:
+        """What the motion sensor sees right now.  Called by the watcher."""
+        now = time.monotonic() if now is None else now
+        changed = detected != self._motion_detected
+        self._motion_detected = detected
+        if detected:
+            self._motion_seen_at = now
+            self._motion_seen_wall = time.time()
+        if changed:
+            # Somebody walking in should see the picture now, not at the next
+            # one-second tick; and the page's live reading wants the edge.
+            if detected:
+                self._apply_motion(now)
+            self._publish()
+
+    def note_motion_error(self, message: str) -> None:
+        if message != self._motion_error:
+            self._motion_error = message
+            self._publish()
+
+    def _schedule_allows_screen(self) -> bool:
+        """Whether the night schedule lets the screen be on at the moment."""
+        cfg = self.config.power
+        if not cfg.enabled or not self.power.off_schedule:
+            return True
+        return self.power.display_should_be_on()
+
+    def _motion_quiet_since(self) -> float:
+        """When the room last counted as occupied: the last sighting, or the
+        moment the screen came on, whichever is later -- a screen switched on
+        by hand or by the morning schedule gets a full timeout too."""
+        return max(self._motion_seen_at or 0.0, self._display_on_since)
+
+    def _motion_hold(self, now: float) -> float:
+        """Seconds the sensor still has to keep its hands off after a manual
+        switch; 0 when it may act."""
+        if self._manual_display_at is None:
+            return 0.0
+        hold = max(0.0, float(self.config.motion.manual_minutes)) * 60.0
+        return max(0.0, self._manual_display_at + hold - now)
+
+    def _apply_motion(self, now: float | None = None) -> None:
+        """Turn the screen on for somebody, and off for an empty room.
+
+        Runs on the maintenance tick right after the night schedule, and at
+        once when the sensor sees somebody.  The schedule owns its edges;
+        the sensor only acts in between, and only where the schedule allows
+        the screen to be on at all.  A switch by hand outranks the sensor for
+        ``manual_minutes``.
+        """
+        cfg = self.config.motion
+        if not cfg.enabled:
+            return
+        now = time.monotonic() if now is None else now
+        if self._motion_hold(now) > 0 or not self._schedule_allows_screen():
+            return
+        if self.display_on:
+            idle = float(cfg.idle_minutes) * 60.0
+            if idle <= 0 or self._motion_detected:
+                return
+            if (now - self._motion_quiet_since() >= idle
+                    and now - self._display_on_since >= MOTION_MIN_ON_SECONDS):
+                _log.info("motion: nobody seen for %.0f minutes, screen off",
+                          cfg.idle_minutes)
+                self.set_display(False)
+                self._publish()
+        elif self._motion_detected:
+            if (self._display_off_at is not None
+                    and now - self._display_off_at < MOTION_REARM_SECONDS):
+                return
+            _log.info("motion: somebody is here, screen on")
+            self.set_display(True)
+            self._publish()
+
+    def _motion_payload(self, now: float) -> dict[str, Any]:
+        """The sensor, for the page and Home Assistant.  Empty while it is off."""
+        cfg = self.config.motion
+        if not cfg.enabled:
+            return {}
+        seen = self._motion_seen_wall
+        off_in = None
+        idle = float(cfg.idle_minutes) * 60.0
+        if self.display_on and idle > 0 and not self._motion_detected:
+            off_in = max(idle - (now - self._motion_quiet_since()),
+                         MOTION_MIN_ON_SECONDS - (now - self._display_on_since),
+                         self._motion_hold(now), 0.0)
+            off_in = round(off_in)
+        return {
+            "pin": int(cfg.pin),
+            "detected": self._motion_detected,
+            "last_seen_iso": (datetime.fromtimestamp(seen).astimezone().isoformat()
+                              if seen else None),
+            "last_seen_ago": (round(now - self._motion_seen_at)
+                              if self._motion_seen_at is not None else None),
+            "off_in": off_in,
+            "hold": round(self._motion_hold(now)),
+            "error": self._motion_error,
+        }
 
     def set_brightness(self, value: float) -> None:
         value = max(0.0, min(1.0, float(value)))
@@ -1627,6 +1764,7 @@ class PicFrame:
             now = time.monotonic()
 
             self.apply_power_schedule()
+            self._apply_motion()
             # Only while the screen is meant to be showing something.  On a
             # panel with no DPMS and no backlight, "off" *is* a brightness of
             # zero in the shader -- and this line put it back a second later.
@@ -1771,6 +1909,7 @@ class PicFrame:
             },
             health=self.health.snapshot(),
             network=self.network.snapshot(),
+            motion=self._motion_payload(now),
             update=self.updates.snapshot(),
             version=__version__,
             uptime=round(now - self.started, 1),

@@ -50,6 +50,11 @@ class GpioButtons:
                 continue
 
             def handler(act: Action = action) -> None:
+                # Like a key or a tap: while the screen is off, a press only
+                # turns it back on.  Without this a frame with buttons and
+                # nothing else had no way back from a dark screen.
+                if self.config.wake_on_input and not self.app.display_on:
+                    act = Action.DISPLAY_ON
                 self.app.bus.submit_threadsafe(loop, Command(act, source="gpio"))
 
             button.when_pressed = handler

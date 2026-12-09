@@ -135,6 +135,10 @@ the Pi and nothing to rebuild when Mesa updates.
 - Keyboard, touchscreen gestures, mouse, and GPIO buttons — read from evdev, so
   they work with no desktop installed
 - Night-time screen-off and evening-dimming schedules
+- **A motion sensor** — a PIR or an mmWave module on the GPIO header turns the
+  screen on when somebody walks in and off when the room has been empty for a
+  while, inside the night schedule. Set up on the settings page, where the
+  Motion card shows what the sensor sees while you wave at it
 - **Shuts itself down** — one button in the web interface and one in Home
   Assistant power the Pi off, so the frame can be switched off from the sofa
   and the plug pulled without corrupting the card

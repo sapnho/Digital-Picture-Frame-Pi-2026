@@ -160,6 +160,10 @@ class State:
     #: the power supply.  Empty when the reporting is switched off.
     health: dict[str, Any] = field(default_factory=dict)
     network: dict[str, Any] = field(default_factory=dict)
+    #: The motion sensor: what it sees now, when it last saw somebody, and how
+    #: long until an empty room turns the screen off.  Empty while the sensor
+    #: is switched off.
+    motion: dict[str, Any] = field(default_factory=dict)
     #: Whether there is a newer picframe3, and how the last update went.
     #: Shown as a quiet note beside the version on the settings page and
     #: nowhere else -- deliberately not announced over MQTT.

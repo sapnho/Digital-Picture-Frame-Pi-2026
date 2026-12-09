@@ -589,6 +589,19 @@ def cmd_doctor(args) -> int:
         except ImportError:
             check(label, False, "not installed", _install_hint(extra))
 
+    # -- the motion sensor
+    #
+    # Only what can be said without claiming the pin: the running frame
+    # already holds it, and a second claim from here would fail for that
+    # reason alone. What the sensor sees is on the Motion card, live.
+    motion = config.motion
+    if motion.enabled:
+        buttons = {str(p) for p in (config.input.gpio_buttons or {}).values()}
+        ok &= check("motion sensor", str(motion.pin) not in buttons,
+                    f"GPIO {motion.pin}",
+                    f"GPIO {motion.pin} is also a button in input.gpio_buttons; "
+                    "give the sensor a pin of its own")
+
     # -- who am I
     #
     # SUDO_USER first, then this process's own uid. os.getlogin() was neither:

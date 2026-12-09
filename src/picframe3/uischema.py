@@ -37,6 +37,10 @@ SECTION_PROSE = {
     "http": "The web interface and REST API.",
     "input": "Keyboard, touchscreen, mouse and GPIO buttons.",
     "power": "When the screen is on, off, or dimmed.",
+    "motion": "A motion or presence sensor on the GPIO header: the screen comes "
+              "on when somebody walks in and goes off when the room has been "
+              "empty for a while. It works inside the times the sleep schedule "
+              "allows and never overrules it.",
     "health": "What the frame reports about the Pi it runs on \u2014 temperature, load, memory, free space and the power supply.",
     "network": "Watching the frame\u2019s own link to the house, and mending it when it breaks.",
     "updates": "Whether the frame looks for a newer version of itself. A note beside the version on this page, nothing more.",
@@ -62,6 +66,7 @@ SECTION_LABELS = {
     "http": "Web interface",
     "input": "Buttons, keyboard and touch",
     "power": "Screen on and off",
+    "motion": "Motion sensor",
     "health": "Health and temperature",
     "network": "Network watchdog",
     "updates": "Updates",
@@ -205,6 +210,11 @@ NOTES = {
     "power.enabled": "Named `enabled`, not `on`: YAML reads a bare `on:` key as a boolean.",
     "power.schedule": "`{\"all\": [\"22:30-07:00\"]}` — ranges may cross midnight, and weekday names work in place of `all`.",
     "power.dim_schedule": "`{\"19:00-22:30\": 0.45}` — brightness, not on/off.",
+    "motion.enabled": "Read the sensor and let it switch the screen. Takes effect at once, and the Motion card on this page shows what the sensor sees, so you can wave at it and watch.",
+    "motion.pin": "BCM number of the pin the sensor\u2019s OUT is wired to. GPIO 4 is header pin 7; power the sensor from pin 2 (5 V) and ground on pin 6. Not a pin that is already a button.",
+    "motion.active_high": "On for a PIR such as the HC-SR501 and for the OUT pin of an mmWave module such as the LD2410: both are high while they see somebody. A PIR notices movement, so somebody standing still in front of the frame can look like an empty room; an mmWave module notices presence and does not have that problem.",
+    "motion.idle_minutes": "Nobody seen for this long and the screen goes off. 0 means the sensor only ever turns the screen on. Once woken, the screen stays on at least two minutes, whatever this says.",
+    "motion.manual_minutes": "After somebody switches the screen on or off by hand \u2014 this page, Home Assistant, a key or a button \u2014 the sensor leaves it alone this long, so \u201coff, we are watching a film\u201d holds. The next start or end of a sleep period clears it.",
     "network.enabled": "Check every so often that the frame can still reach the house, and say so in Home Assistant.",
     "network.target": "Empty means your router, found automatically. Never put an address on the internet here — the frame would mend a link that is not broken.",
     "network.interface": "Empty means whichever interface the frame actually uses.",
@@ -278,6 +288,11 @@ LABELS = {
     "detail": "How much of the address",
     "suppress": "Never show these names",
     "dim_schedule": "Dimming schedule",
+    "motion.enabled": "Use a motion sensor",
+    "motion.pin": "GPIO pin (BCM)",
+    "motion.active_high": "Sensor output is high when it sees somebody",
+    "motion.idle_minutes": "Screen off after this many quiet minutes",
+    "motion.manual_minutes": "A switch by hand holds for (minutes)",
     "network.enabled": "Watch the connection",
     "network.target": "Ping this address",
     "network.interface": "Interface to reconnect",
@@ -453,7 +468,7 @@ def redact(data: dict) -> dict:
 #: Settings the running frame picks up at once.  Everything else is written to
 #: the config file and takes effect when the frame restarts, and the page says
 #: so rather than leaving the owner to wonder why nothing happened.
-LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "health", "network",
+LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "motion", "health", "network",
                  "sync", "updates", "mcp"}
 LIVE_KEYS = {
     "display.brightness", "display.background",
@@ -513,6 +528,9 @@ LIMITS: dict[str, tuple[float | None, float | None]] = {
     "mqtt.image_width": (64, 4096),
     "mqtt.image_quality": (1, 100),
     "health.interval": (5.0, None),
+    "motion.pin": (0, 27),
+    "motion.idle_minutes": (0.0, 1440.0),
+    "motion.manual_minutes": (0.0, 1440.0),
     "network.interval": (10.0, None),
     "network.failures": (1, None),
     "network.attempts": (1, None),
@@ -567,6 +585,7 @@ ADVANCED = {
     "mqtt.image_width", "mqtt.image_quality",
     "http.host", "http.cors_origins", "http.allowed_hosts",
     "input.gpio_pull_up", "input.keymap",
+    "motion.active_high",
     "logging.file", "logging.journald",
     "health.interval", "health.disk_path",
     "network.interface", "network.attempts", "network.timeout",
@@ -847,6 +866,16 @@ def _state_sleep(c) -> str:
     return _cap(" · ".join(bits))
 
 
+def _state_motion(c) -> str:
+    m = c.motion
+    if not m.enabled:
+        return "Off \u2014 the screen follows the schedule only"
+    idle = float(m.idle_minutes or 0)
+    tail = ("only turns the screen on" if idle <= 0
+            else f"screen off after {_n(idle)} quiet minute{'' if idle == 1 else 's'}")
+    return f"On \u00b7 sensor on GPIO {m.pin} \u00b7 {tail}"
+
+
 def _state_screen(c) -> str:
     d = c.display
     turn = {0: "Upright", 90: "Portrait (turned clockwise)",
@@ -952,6 +981,10 @@ JOBS = [
     {"name": "sleep", "kicker": "Sleep", "title": "When the screen turns off",
      "section": "power", "state": _state_sleep,
      "fields": ["power.enabled", "power.schedule", "power.dim_schedule"]},
+    {"name": "motion", "kicker": "Motion", "title": "On when somebody is in the room",
+     "section": "motion", "state": _state_motion,
+     "fields": ["motion.enabled", "motion.pin", "motion.idle_minutes",
+                "motion.manual_minutes"]},
     {"name": "screen", "kicker": "Screen", "title": "The panel itself",
      "section": "display", "state": _state_screen,
      "fields": ["display.mode", "display.backend", "display.rotate",

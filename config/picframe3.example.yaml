@@ -395,6 +395,35 @@ power:
   dim_schedule: {}        # {"19:00-22:30": 0.45} — brightness, not on/off.
   enabled: true           # Named enabled, not on: YAML reads a bare on: key as a boolean.
 
+# A motion or presence sensor on the GPIO header: the screen comes on when
+# somebody walks in and goes off when the room has been empty for a while.
+# It works inside the times the sleep schedule allows and never overrules
+# it.
+motion:
+  # Read the sensor and let it switch the screen. Takes effect at once, and
+  # the Motion card on this page shows what the sensor sees, so you can wave
+  # at it and watch.
+  enabled: false
+  # BCM number of the pin the sensor’s OUT is wired to. GPIO 4 is header pin
+  # 7; power the sensor from pin 2 (5 V) and ground on pin 6. Not a pin that
+  # is already a button.
+  pin: 4
+  # On for a PIR such as the HC-SR501 and for the OUT pin of an mmWave
+  # module such as the LD2410: both are high while they see somebody. A PIR
+  # notices movement, so somebody standing still in front of the frame can
+  # look like an empty room; an mmWave module notices presence and does not
+  # have that problem. (advanced)
+  active_high: true
+  # Nobody seen for this long and the screen goes off. 0 means the sensor
+  # only ever turns the screen on. Once woken, the screen stays on at least
+  # two minutes, whatever this says.
+  idle_minutes: 10.0
+  # After somebody switches the screen on or off by hand — this page, Home
+  # Assistant, a key or a button — the sensor leaves it alone this long, so
+  # “off, we are watching a film” holds. The next start or end of a sleep
+  # period clears it.
+  manual_minutes: 30.0
+
 # What the frame reports about the Pi it runs on — temperature, load,
 # memory, free space and the power supply.
 health:

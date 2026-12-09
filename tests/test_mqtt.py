@@ -165,11 +165,42 @@ def test_switching_the_reporting_off_takes_the_sensors_out_again(bridge):
     names = {object_id for _, object_id, _ in bridge.discovery_entities()}
     assert not names & {o for _, o in MqttBridge.HEALTH_ENTITIES}
     # ...and every one of them is withdrawn rather than left unavailable.
-    assert set(bridge.retired_entities()) == set(MqttBridge.HEALTH_ENTITIES)
+    # (The motion sensor's two are withdrawn as well: it is off by default.)
+    assert set(bridge.retired_entities()) == (set(MqttBridge.HEALTH_ENTITIES)
+                                              | set(MqttBridge.MOTION_ENTITIES))
 
 
-def test_nothing_is_withdrawn_while_the_reporting_is_on(bridge):
+def test_nothing_is_withdrawn_while_everything_optional_is_on(bridge):
+    bridge.app.config.motion.enabled = True
     assert bridge.retired_entities() == []
+
+
+# -- the motion sensor -------------------------------------------------------
+
+def test_the_motion_entities_exist_only_while_the_sensor_is_on(bridge):
+    names = {object_id for _, object_id, _ in bridge.discovery_entities()}
+    assert not names & {o for _, o in MqttBridge.MOTION_ENTITIES}
+    assert set(MqttBridge.MOTION_ENTITIES) <= set(bridge.retired_entities())
+
+    bridge.app.config.motion.enabled = True
+    entities = {(c, o): p for c, o, p in bridge.discovery_entities()}
+    assert entities[("binary_sensor", "motion")]["device_class"] == "occupancy"
+    assert entities[("sensor", "last_motion")]["device_class"] == "timestamp"
+    assert not set(MqttBridge.MOTION_ENTITIES) & set(bridge.retired_entities())
+
+
+def test_the_motion_templates_read_what_the_frame_publishes(bridge):
+    from picframe3.app import PicFrame
+
+    bridge.app.config.motion.enabled = True
+    frame = PicFrame(bridge.app.config)
+    frame.note_motion(True)
+    published = frame._motion_payload(0.0)
+    for _, object_id, payload in bridge.discovery_entities():
+        for key, value in payload.items():
+            if key.endswith("template") and isinstance(value, str):
+                for field in re.findall(r"value_json\.motion\.(\w+)", value):
+                    assert field in published, f"{object_id}.{key}: motion.{field}"
 
 
 # -- what has been taken out of the library --------------------------------

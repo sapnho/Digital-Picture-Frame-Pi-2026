@@ -429,7 +429,7 @@ class MqttBridge:
         """Entities a previous run may have announced that this one does not."""
         announced = {(component, object_id)
                      for component, object_id, _ in self.discovery_entities()}
-        optional = self.HEALTH_ENTITIES + self.NETWORK_ENTITIES
+        optional = self.HEALTH_ENTITIES + self.NETWORK_ENTITIES + self.MOTION_ENTITIES
         return [entity for entity in optional if entity not in announced]
 
     #: Which filter each ``.../<name>/set`` topic writes to.  The frame's own
@@ -463,6 +463,48 @@ class MqttBridge:
     #: The entities that exist only while the network watcher is on.
     NETWORK_ENTITIES = (("binary_sensor", "network"), ("sensor", "network_repairs"),
                         ("sensor", "network_link_speed"))
+
+    #: The entities that exist only while a motion sensor is switched on.
+    MOTION_ENTITIES = (("binary_sensor", "motion"), ("sensor", "last_motion"))
+
+    def _motion_entities(self, base: dict[str, Any], uid: str
+                         ) -> list[tuple[str, str, dict[str, Any]]]:
+        """What the frame's own motion sensor sees.
+
+        Watching only: the frame decides about its screen by itself, with or
+        without Home Assistant.  These are here so a house that has Home
+        Assistant can use the sensor for other things too -- a lamp, a
+        heating rule -- and see when somebody last stood in front of the
+        pictures.  ``light.<name>_display`` stays the truth about the screen.
+        """
+        if not self.app.config.motion.enabled:
+            return []
+        return [
+            ("binary_sensor", "motion", {
+                **base,
+                "name": "Motion",
+                "unique_id": f"picframe3_{uid}_motion",
+                "value_template":
+                    "{{ 'ON' if value_json.motion.detected | default(false) "
+                    "else 'OFF' }}",
+                "payload_on": "ON", "payload_off": "OFF",
+                "device_class": "occupancy",
+                "json_attributes_topic": self.state_topic,
+                "json_attributes_template":
+                    "{{ value_json.motion | default({}, true) | tojson }}",
+            }),
+            ("sensor", "last_motion", {
+                **base,
+                "name": "Last motion",
+                "unique_id": f"picframe3_{uid}_last_motion",
+                # ISO 8601 with an offset, written by the frame, as for `taken`.
+                "value_template":
+                    "{{ value_json.motion.last_seen_iso "
+                    "if value_json.motion.last_seen_iso else None }}",
+                "device_class": "timestamp",
+                "icon": "mdi:motion-sensor",
+            }),
+        ]
 
     def _network_entities(self, base: dict[str, Any], uid: str
                           ) -> list[tuple[str, str, dict[str, Any]]]:
@@ -883,6 +925,7 @@ class MqttBridge:
             # on a wall, and both are invisible from the picture on screen.
             *self._health_entities(base, uid),
             *self._network_entities(base, uid),
+            *self._motion_entities(base, uid),
             # -- what has been taken out of the library ------------------
             # Replaces the external watchdog script the pi3d frame needed to
             # count a folder: the frame already knows, so it says so itself.

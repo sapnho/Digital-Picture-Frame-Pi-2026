@@ -213,6 +213,7 @@ function render(next) {
   drawProgress();
 
   renderRestartNotice();
+  if (openJob === "motion") drawMotion();
   // No systemd, no power-off: a button that could only ever report a failure
   // is worse than no button.
   $("#shutdown").hidden = state.can_shutdown === false;
@@ -1083,6 +1084,54 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet
 $("#settings-back").onclick = () => showJobs();
 
 
+/* ---- Motion sensor ------------------------------------------------------
+   What the sensor sees, live, so it can be aimed by waving at it rather than
+   by logging in and running a test script. The frame pushes a fresh state the
+   moment the reading changes, and render() redraws this while the card is
+   open. */
+function aboutTime(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  if (sec < 60) return `${sec} second${sec === 1 ? "" : "s"}`;
+  const m = Math.round(sec / 60);
+  return `${m} minute${m === 1 ? "" : "s"}`;
+}
+
+function drawMotion() {
+  const box = $("#sheet-extra");
+  const m = (state && state.motion) || {};
+  const rows = [];
+  if (m.pin === undefined) {
+    rows.push(`<p class="muted">The sensor is off. Tick “Use a motion sensor”
+      and what it sees appears here.</p>`);
+  } else if (m.error) {
+    rows.push(`<p class="sync-error">${escapeHtml(m.error)}</p>`);
+  } else {
+    rows.push(`<p class="motion-now${m.detected ? " seen" : ""}">
+      <span class="motion-dot"></span>
+      <strong>${m.detected ? "Somebody is there" : "Nobody seen"}</strong>
+      <span class="muted">GPIO ${escapeHtml(String(m.pin))}</span></p>`);
+    rows.push(`<p class="muted">${m.last_seen_ago == null
+      ? "Nobody seen since the frame started."
+      : m.detected ? "Wave at the sensor: this changes as it does."
+      : `Last seen ${aboutTime(m.last_seen_ago)} ago.`}</p>`);
+    if (m.hold > 0) {
+      rows.push(`<p class="muted">The screen was switched by hand, so the sensor
+        leaves it alone for another ${aboutTime(m.hold)}.</p>`);
+    } else if (state.display_on && m.off_in != null) {
+      rows.push(`<p class="muted">The screen goes off in ${aboutTime(m.off_in)}
+        unless somebody comes.</p>`);
+    } else if (!state.display_on) {
+      rows.push(`<p class="muted">The screen is off. It comes on when somebody
+        walks in, except during a sleep period.</p>`);
+    }
+  }
+  const html = `<div class="panel">${rows.join("")}</div>`;
+  if (box.dataset.drawn === html) return;
+  box.innerHTML = html;
+  box.dataset.drawn = html;
+}
+
+
 /* ---- Syncthing ----------------------------------------------------------
    The one card that is about another program. Settings alone cannot answer
    the questions somebody has here — is it installed, is it running, who is it
@@ -1104,6 +1153,11 @@ function drawSheetExtra(job) {
   const box = $("#sheet-extra");
   stopSyncPolling();
   delete box.dataset.drawn;          // whatever drawSync last drew is gone now
+  if (job && job.name === "motion") {
+    box.hidden = false;
+    drawMotion();
+    return;
+  }
   if (!job || job.name !== "sync") {
     box.hidden = true;
     box.innerHTML = "";

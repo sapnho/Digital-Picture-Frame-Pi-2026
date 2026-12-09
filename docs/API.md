@@ -427,6 +427,18 @@ And, while `health.enabled` is on, the Pi itself — all diagnostic:
 Turning `health.enabled` off withdraws those five from Home Assistant rather
 than leaving them behind, permanently unavailable.
 
+And, while `motion.enabled` is on, what the frame's own motion sensor sees:
+
+- `binary_sensor.<name>_motion` — an `occupancy` entity, on while the sensor
+  sees somebody, with the pin, the last sighting and the seconds until an
+  empty room turns the screen off as attributes
+- `sensor.<name>_last_motion` — a `timestamp` entity: when somebody last stood
+  in front of the pictures
+
+The frame switches its own screen; these two only watch, so a house with Home
+Assistant can use the same sensor for a lamp or the heating. `light.<name>_display`
+stays the truth about the screen.
+
 All of them read one retained JSON document on `…/state`, so adding entities
 costs no extra traffic.
 

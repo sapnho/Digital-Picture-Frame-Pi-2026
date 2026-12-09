@@ -580,6 +580,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .sync-row .muted, .sync-id .muted { font-size: 12.5px; }
 .sync-row .btn, .sync-id .btn { margin-left: auto; padding: 4px 9px; font-size: 12.5px; }
 .sync-error { color: var(--danger); font-size: 12.5px; }
+.motion-now { display: flex; align-items: center; gap: 8px; }
+.motion-now .muted { margin-left: auto; font-size: 12.5px; }
+.motion-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--line); flex: none;
+}
+.motion-now.seen .motion-dot { background: var(--ok); }
 
 /* ---- settings: the full list ---- */
 .form { display: grid; gap: 12px; align-items: start;

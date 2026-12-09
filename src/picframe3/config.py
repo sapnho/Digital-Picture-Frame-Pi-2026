@@ -321,6 +321,34 @@ class PowerConfig:
 
 
 @dataclass
+class MotionConfig:
+    """A motion or presence sensor on the GPIO header.
+
+    The sensor turns the screen on when somebody comes into the room and lets
+    it go dark when the room has been empty for a while.  It works inside the
+    times the ``power`` schedule allows; during a scheduled off period it
+    changes nothing.  Every key is live: the sensor is claimed again whenever
+    one of them changes, so ticking the box on the settings page is enough.
+    """
+
+    #: Off until somebody has wired a sensor.
+    enabled: bool = False
+    #: BCM number of the pin the sensor's OUT is wired to.  Not 17, which the
+    #: example configuration offers as a button.
+    pin: int = 4
+    #: A PIR (HC-SR501) and the digital OUT of an mmWave module (LD2410) are
+    #: both high while they see somebody.
+    active_high: bool = True
+    #: Minutes with nobody seen before the screen goes off.  0 means the
+    #: sensor only ever turns the screen on.
+    idle_minutes: float = 10.0
+    #: After somebody switches the screen on or off by hand -- the web page,
+    #: Home Assistant, a button -- the sensor leaves it alone this long, so
+    #: "off, we are watching a film" holds.
+    manual_minutes: float = 30.0
+
+
+@dataclass
 class HealthConfig:
     """What the frame reports about the Pi it is running on."""
 
@@ -422,6 +450,7 @@ class Config:
     http: HttpConfig = field(default_factory=HttpConfig)
     input: InputConfig = field(default_factory=InputConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
+    motion: MotionConfig = field(default_factory=MotionConfig)
     health: HealthConfig = field(default_factory=HealthConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
     updates: UpdatesConfig = field(default_factory=UpdatesConfig)
