@@ -1,8 +1,16 @@
 """Photo and video metadata extraction.
 
-Reads EXIF, IPTC and XMP through Pillow only.  ``picframe`` pulled in
+Reads EXIF, IPTC and XMP through Pillow.  ``picframe`` pulled in
 ``exifread``, ``IPTCInfo3`` and ``defusedxml`` for the same job; Pillow already
-parses all three containers and is a dependency regardless.
+parses all three containers and is a dependency regardless.  ``defusedxml`` is
+still needed: without it ``Image.getxmp()`` warns once and returns nothing, and
+every keyword, star rating and title that lives only in XMP (Lightroom,
+digiKam, Windows Explorer) was silently missing.
+
+Keywords are the union of all three places a program may have put them:
+IPTC, XMP ``dc:subject`` and the ``XPKeywords`` field Windows Explorer writes
+into EXIF.  A program that writes only one of them is covered, and tags
+written by two programs over the years are not reduced to one program's set.
 
 Everything returns ``None`` rather than raising: a picture frame must never
 stop because one file in ten thousand has a malformed APP1 segment.
@@ -42,6 +50,16 @@ _IPTC_CAPTION = (2, 120)
 _IPTC_KEYWORDS = (2, 25)
 _IPTC_CITY = (2, 90)
 _IPTC_COUNTRY = (2, 101)
+
+# Windows Explorer's "Tags" field: UTF-16LE, semicolon separated, in IFD0.
+_EXIF_XP_KEYWORDS = 0x9C9E
+
+#: Bumped whenever this module starts finding something in a file it did not
+#: find before.  The library re-reads every picture indexed by an older
+#: revision once, because a scan otherwise only reads files whose bytes have
+#: changed.  1: XMP readable at all (defusedxml), every keyword of a list,
+#: Windows XPKeywords, keywords merged across IPTC, XMP and EXIF.
+METADATA_REV = 1
 
 
 @dataclass
@@ -97,6 +115,31 @@ def _clean(value: Any) -> str | None:
             return None
     text = str(value).replace("\x00", "").strip()
     return text or None
+
+
+def _add_tags(meta: PhotoMeta, values: Any) -> None:
+    """Merge keywords into ``meta.tags``, keeping what earlier containers gave."""
+    if values is None:
+        return
+    if not isinstance(values, (list, tuple)):
+        values = [values]
+    new = {t for t in (_clean(v) for v in values) if t}
+    if new:
+        meta.tags = sorted(set(meta.tags) | new)
+
+
+def _decode_xp(value: Any) -> str | None:
+    """Text of a Windows ``XP*`` EXIF field (UTF-16LE bytes, NUL-terminated)."""
+    if isinstance(value, (tuple, list)):
+        try:
+            value = bytes(value)
+        except (TypeError, ValueError):
+            return None
+    if isinstance(value, (bytes, bytearray)):
+        value = bytes(value).decode("utf-16-le", errors="ignore")
+    if not isinstance(value, str):
+        return None
+    return value.replace("\x00", "").strip() or None
 
 
 def _to_float(value: Any) -> float | None:
@@ -209,6 +252,9 @@ def _read_exif(img: Image.Image, meta: PhotoMeta) -> None:
     meta.make = _clean(exif.get(_EXIF_TAGS.get("Make", 271)))
     meta.model = _clean(exif.get(_EXIF_TAGS.get("Model", 272)))
     meta.title = meta.title or _clean(exif.get(_EXIF_TAGS.get("ImageDescription", 270)))
+    xp_keywords = _decode_xp(exif.get(_EXIF_XP_KEYWORDS))
+    if xp_keywords:
+        _add_tags(meta, xp_keywords.split(";"))
     try:
         ifd = exif.get_ifd(0x8769)
     except Exception:
@@ -249,10 +295,7 @@ def _read_iptc(img: Image.Image, meta: PhotoMeta) -> None:
         return
     meta.title = _clean(info.get(_IPTC_TITLE)) or meta.title
     meta.caption = _clean(info.get(_IPTC_CAPTION)) or meta.caption
-    kw = info.get(_IPTC_KEYWORDS)
-    if kw:
-        values = kw if isinstance(kw, (list, tuple)) else [kw]
-        meta.tags = sorted({t for t in (_clean(v) for v in values) if t})
+    _add_tags(meta, info.get(_IPTC_KEYWORDS))
 
 
 def _read_xmp(img: Image.Image, meta: PhotoMeta) -> None:
@@ -262,7 +305,11 @@ def _read_xmp(img: Image.Image, meta: PhotoMeta) -> None:
         return
     if not xmp:
         return
-    flat: dict[str, Any] = {}
+    # Pillow drops the namespace prefixes, so dc:subject arrives as
+    # "xmpmeta.RDF.Description.subject.Bag.li" with the keywords as a list.
+    # Every value is kept: a Bag of five keywords is five leaves under one
+    # key, and keeping only the first is what lost all but one tag.
+    flat: dict[str, list[Any]] = {}
 
     def walk(node, prefix=""):
         if isinstance(node, dict):
@@ -272,23 +319,36 @@ def _read_xmp(img: Image.Image, meta: PhotoMeta) -> None:
             for v in node:
                 walk(v, prefix)
         else:
-            flat.setdefault(prefix, node)
+            flat.setdefault(prefix, []).append(node)
 
     walk(xmp)
-    for key, value in flat.items():
-        low = key.lower()
-        if meta.rating is None and low.endswith("rating"):
-            try:
-                meta.rating = int(float(value))
-            except (TypeError, ValueError):
-                pass
-        elif meta.title is None and low.endswith((".title.alt.li", "dc:title")):
-            meta.title = _clean(value)
-        elif meta.caption is None and low.endswith((".description.alt.li",)):
-            meta.caption = _clean(value)
-    if not meta.tags:
-        subjects = [v for k, v in flat.items() if "subject" in k.lower()]
-        meta.tags = sorted({t for t in (_clean(v) for v in subjects) if t})
+    for key, values in flat.items():
+        parts = key.lower().split(".")
+        if parts[-1] == "rating" and meta.rating is None:
+            # xmp:Rating is 0..5 (-1 = rejected).  MicrosoftPhoto:Rating, which
+            # Windows writes next to it under the same bare name, is a
+            # percentage; it is skipped by its range.
+            for value in values:
+                try:
+                    stars = int(float(value))
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= stars <= 5:
+                    meta.rating = stars
+                    break
+        elif "subject" in parts:
+            # dc:subject only.  lr:hierarchicalSubject ("Places|Italy|Rome")
+            # repeats the same keywords as paths, and MicrosoftPhoto's
+            # LastKeywordXMP repeats them as they were before the last edit.
+            _add_tags(meta, values)
+        elif parts[-1] in ("li", "text") and len(parts) >= 3:
+            # dc:title / dc:description: rdf:Alt of language variants; a
+            # variant with an xml:lang attribute arrives as {"lang", "text"}.
+            field_name = parts[-3] if parts[-1] == "li" else parts[-4]
+            if field_name == "title" and meta.title is None:
+                meta.title = _clean(values[0])
+            elif field_name == "description" and meta.caption is None:
+                meta.caption = _clean(values[0])
 
 
 def _read_video(path: str) -> PhotoMeta | None:

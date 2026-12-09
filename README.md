@@ -116,7 +116,9 @@ the Pi and nothing to rebuild when Mesa updates.
   pairs it with a phone or a Mac, and can switch it on later if you said no
 - **Filter what is shown** — by folder, tags, place and date range, from the
   web UI or from Home Assistant, with a live count of how many pictures a
-  filter selects before it is applied
+  filter selects before it is applied. Tags are the keywords already in your
+  photos, wherever the program put them: IPTC, XMP (Lightroom, digiKam) or the
+  Tags field of Windows Explorer
 - Web UI, REST API, server-sent events, MQTT with **Home Assistant discovery**
 - **The picture itself in Home Assistant** — the photograph on the frame is
   published as an image entity, so a dashboard card shows what is on the wall

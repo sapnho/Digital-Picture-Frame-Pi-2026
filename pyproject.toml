@@ -46,10 +46,15 @@ classifiers = [
 # only protects installs that go through install.sh, while `pip install
 # picframe3` and every downstream packager see nothing.  Bounds travel with
 # the package.
+#
+# defusedxml is what Pillow parses XMP with; without it Image.getxmp() returns
+# nothing, and the keywords, star ratings and titles that Lightroom, digiKam
+# and Windows Explorer keep in XMP never reached the frame.  Pure Python, 25 kB.
 dependencies = [
   "Pillow>=10.3,<13",
   "numpy>=1.26,<3",
   "PyYAML>=6.0,<7",
+  "defusedxml>=0.7,<1",
 ]
 
 [project.optional-dependencies]

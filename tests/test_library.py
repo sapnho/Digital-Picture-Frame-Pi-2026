@@ -163,6 +163,8 @@ def test_an_old_index_upgrades_in_place(tmp_path):
                 "", _SCHEMA, flags=re.S)
     v1 = re.sub(r"    -- Deliberately kept out.*?digest        TEXT,\n",
                 "", v1, flags=re.S)
+    v1 = re.sub(r"    -- media.metadata.METADATA_REV.*?meta_rev      INTEGER NOT NULL DEFAULT 0,\n",
+                "", v1, flags=re.S)
     # ...and no holds table at all, which is what an index written before the
     # held-out list existed actually looks like.
     v1 = re.sub(r"-- Pictures that were removed.*?CREATE INDEX IF NOT EXISTS holds_size[^;]*;\n",
@@ -170,7 +172,7 @@ def test_an_old_index_upgrades_in_place(tmp_path):
     # ...nor the AI tag tables, which came with schema v4.
     v1 = v1.split("-- AI tags:")[0]
     files_table = v1.split("CREATE TABLE IF NOT EXISTS files")[1].split(");")[0]
-    for column in ("play_round", "held", "digest"):
+    for column in ("play_round", "held", "digest", "meta_rev"):
         assert column not in files_table, f"the v1 stand-in still has files.{column}"
     assert "holds" not in v1, "the v1 schema stand-in still has the holds table"
     conn = sqlite3.connect(path)
@@ -181,9 +183,9 @@ def test_an_old_index_upgrades_in_place(tmp_path):
 
     upgraded = Library(str(path))
     columns = {r[1] for r in upgraded.connect().execute("PRAGMA table_info(files)")}
-    assert {"play_round", "held", "digest"} <= columns
+    assert {"play_round", "held", "digest", "meta_rev"} <= columns
     assert upgraded.connect().execute(
-        "SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "4"
+        "SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "5"
     tables = {r[0] for r in upgraded.connect().execute(
         "SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"ai_concepts", "ai_names", "ai_digest_tags", "ai_tagged", "ai_files"} <= tables
@@ -469,3 +471,37 @@ def test_a_missing_picture_folder_still_protects_the_index(library, photo_dir, t
     before = library.connect().execute("SELECT COUNT(*) FROM files").fetchone()[0]
     Scanner(library, [str(tmp_path / "not-mounted")]).scan()
     assert library.connect().execute("SELECT COUNT(*) FROM files").fetchone()[0] == before
+
+
+def test_pictures_indexed_by_an_older_reader_are_read_once_more(tmp_path):
+    """The Windows tags of an existing library appear after the update.
+
+    A scan only reads files whose bytes changed, so a reader that learns to
+    find keywords it used to miss would otherwise help new pictures only.
+    """
+    from PIL import Image
+
+    from picframe3.library.db import Library
+
+    root = tmp_path / "pics"
+    root.mkdir()
+    exif = Image.Exif()
+    exif[0x9C9E] = "favourite;Holmans Farm\x00".encode("utf-16-le")
+    Image.new("RGB", (64, 48)).save(root / "tagged.jpg", exif=exif)
+    Image.new("RGB", (64, 48)).save(root / "plain.jpg")
+
+    db = Library(str(tmp_path / "lib.db3"))
+    scanner = Scanner(db, [str(root)])
+    scanner.scan()
+    # What a frame updated from 3.22 has: rows from the old reader, no tags.
+    conn = db.connect()
+    conn.execute("UPDATE files SET meta_rev=0")
+    conn.execute("DELETE FROM file_tags")
+
+    result = scanner.scan()
+    assert result.skipped == 0
+    assert set(db.by_path(str(root / "tagged.jpg")).tags) == {"Holmans Farm", "favourite"}
+    assert dict(db.all_tags()) == {"Holmans Farm": 1, "favourite": 1}
+    # ...and only once.
+    assert scanner.scan().skipped == 2
+    db.close()

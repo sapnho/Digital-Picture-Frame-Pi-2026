@@ -27,13 +27,13 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ..media.metadata import PhotoMeta
+from ..media.metadata import METADATA_REV, PhotoMeta
 
 _log = logging.getLogger(__name__)
 
 #: v4 added the AI tag tables (ai_*).  They are new tables, so the schema
 #: script's CREATE TABLE IF NOT EXISTS is the whole migration.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS files (
     caption       TEXT,
     rating        INTEGER,
     duration      REAL,
+    -- media.metadata.METADATA_REV of the reader that indexed this row.  A
+    -- picture read by an older one is read again once (see file_state).
+    meta_rev      INTEGER NOT NULL DEFAULT 0,
     play_count    INTEGER NOT NULL DEFAULT 0,
     last_played   REAL,
     -- The shuffle round in which this picture was last shown.  A round covers
@@ -406,6 +409,15 @@ class Library:
                              "held INTEGER NOT NULL DEFAULT 0")
                 conn.execute("ALTER TABLE files ADD COLUMN digest TEXT")
             _log.info("index upgraded to schema v3 (added held, digest)")
+        # v5 added files.meta_rev.  Every row of an older index was read by
+        # the reader that could not see XMP, so 0 -- "read again" -- is the
+        # right value for all of them.
+        if "meta_rev" not in columns:
+            with self.transaction():
+                conn.execute("ALTER TABLE files ADD COLUMN "
+                             "meta_rev INTEGER NOT NULL DEFAULT 0")
+            _log.info("index upgraded to schema v5 (added meta_rev); pictures "
+                      "are read once more for their keywords, ratings and titles")
         with self.transaction():
             conn.execute("CREATE INDEX IF NOT EXISTS files_round ON files(play_round)")
             # The indices below are the ones the playlist's ORDER BY clauses
@@ -435,11 +447,21 @@ class Library:
         Asking ``by_path()`` instead costs a full row plus a join over the tags
         only to throw both away, and a scan asks this once per file -- on a
         library of twenty thousand photographs that difference is minutes.
+
+        A picture indexed by an older metadata reader reports size -1, so the
+        scan treats it as changed and reads it again, exactly once.  Without
+        that, a reader that learns to find keywords it used to miss helps only
+        pictures added after the update.  Videos are left alone: their tags
+        do not come from this reader, and probing them is not cheap.
         """
         row = self.connect().execute(
-            "SELECT mtime, size FROM files WHERE path=?", (path,)
+            "SELECT mtime, size, meta_rev, is_video FROM files WHERE path=?", (path,)
         ).fetchone()
-        return (row["mtime"], row["size"]) if row is not None else None
+        if row is None:
+            return None
+        if row["meta_rev"] < METADATA_REV and not row["is_video"]:
+            return (row["mtime"], -1)
+        return (row["mtime"], row["size"])
 
     @staticmethod
     def is_current(state: tuple[float, int] | None, mtime: float, size: int) -> bool:
@@ -464,7 +486,7 @@ class Library:
             meta.taken_at, meta.make, meta.model, meta.lens, meta.f_number,
             meta.exposure_time, meta.iso, meta.focal_length, meta.latitude,
             meta.longitude, location, meta.title, meta.caption, meta.rating,
-            meta.duration, int(bool(held)), digest, time.time(),
+            meta.duration, int(bool(held)), digest, time.time(), METADATA_REV,
         )
         # One transaction for the row, its tags and its search entry: a file
         # that is in the index but in neither of the other two is invisible to
@@ -477,8 +499,8 @@ class Library:
                     width, height, orientation, is_portrait, taken_at, make, model,
                     lens, f_number, exposure_time, iso, focal_length, latitude,
                     longitude, location, title, caption, rating, duration,
-                    held, digest, indexed_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    held, digest, indexed_at, meta_rev
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(path) DO UPDATE SET
                     folder=excluded.folder, basename=excluded.basename, ext=excluded.ext,
                     mtime=excluded.mtime, size=excluded.size, is_video=excluded.is_video,
@@ -492,7 +514,7 @@ class Library:
                     location=COALESCE(excluded.location, files.location),
                     title=excluded.title, caption=excluded.caption,
                     rating=excluded.rating, duration=excluded.duration,
-                    held=excluded.held,
+                    held=excluded.held, meta_rev=excluded.meta_rev,
                     digest=COALESCE(excluded.digest, files.digest),
                     -- This statement only runs for a file that is new or whose
                     -- bytes have changed, so a picture hidden for being
