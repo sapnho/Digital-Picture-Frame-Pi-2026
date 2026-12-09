@@ -51,7 +51,8 @@ Pacing and sequencing: how long each picture stays, how it changes, what comes n
 | `video_mute` | boolean | `True` | Videos are silent by default; a frame on a shelf that suddenly talks is startling. |
 | `video_max_seconds` | number | `0.0` | Cut every video off after this many seconds. 0 plays each one to the end, however long it is — a video is never cut short by the picture interval. |
 | `kenburns` | boolean | `False` | Slow pan and zoom across each picture. |
-| `kenburns_zoom` | number | `1.12` | How far in the pan starts, e.g. 1.12 = 12% larger than the screen. |
+| `kenburns_style` | string | `'zoom'` | **Slow zoom** (`zoom`) moves gently into each picture as it is laid out, mat and all, and ends near the middle. **Pan across the whole picture** (`pan`) is the old picframe's Ken Burns: the whole photograph fills the screen and the view travels from one edge of it to the other, so the top and bottom of an upright photo or the ends of a panorama come into view in turn. While it is on, pictures are not put in a mat or on a blurred copy, because the photograph itself is what moves. |
+| `kenburns_zoom` | number | `1.12` | How far in the zoom goes, e.g. 1.12 = 12% larger than the screen. With *Pan across the whole picture* it is how much extra room there is to move, so a picture shaped like the screen still drifts. |
 | `transition_choices` | list of strings | `[]` | Which transitions `transition: random` may draw from. None ticked means the standard pool. |
 
 ## `viewer`

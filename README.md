@@ -100,7 +100,9 @@ the Pi and nothing to rebuild when Mesa updates.
 
 - Slideshow with **15 GPU transitions** (fade, dissolve, zoom, defocus, push,
   wipe, radial, pixelate, and pi3d's *burn* and *bump* recreated in linear light)
-- **Ken Burns** pan and zoom, with the pan clamped so it never runs off the image
+- **Ken Burns** in two kinds: a slow zoom into the picture as it is laid out, or,
+  as the old picframe did it, the whole photograph filling the screen and the
+  view travelling from one edge of it to the other
 - **Procedural mats** — single, double, bevel, float, float-with-shadow, polaroid —
   with the board colour derived from the photograph and a generated paper grain
 - **Portrait pairing**: two upright photos side by side on a landscape panel

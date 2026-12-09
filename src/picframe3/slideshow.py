@@ -236,7 +236,11 @@ class SlideshowController:
             prepared.image, srgb=True, mipmap=not prepared.is_video
         )
         duration = self.slide_duration(group)
-        if kenburns:
+        if kenburns and cfg.slideshow.kenburns_style == "pan":
+            slide = Slide.with_edge_pan(
+                texture, duration=duration, zoom=cfg.slideshow.kenburns_zoom
+            )
+        elif kenburns:
             slide = Slide.with_random_pan(
                 texture, duration=duration, zoom=cfg.slideshow.kenburns_zoom
             )

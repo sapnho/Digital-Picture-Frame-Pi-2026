@@ -638,3 +638,57 @@ def test_the_lamp_shadow_grows_with_the_screen():
     small, large = width((1920, 1080)), width((3840, 2160))
     assert 3 <= small <= 6
     assert large >= 2 * small - 1
+
+
+# -- Ken Burns across the whole picture --------------------------------------
+
+def _pan_opts(**kw):
+    return prepare.PrepareOptions(kenburns_pan=True, kenburns_headroom=1.12, **kw)
+
+
+def test_edge_pan_keeps_the_whole_portrait(tmp_path):
+    """An upright photo on a landscape screen: nothing cropped, wide enough
+    to cover the screen, so the pan has its whole height to travel."""
+    path = tmp_path / "portrait.jpg"
+    _photo(2000, 3000).save(path)
+    meta = PhotoMeta(path=str(path), width=2000, height=3000)
+    out = prepare.prepare([meta], (1280, 720), _pan_opts())
+    assert out.info["picframe3_fit"] == "pan"
+    assert out.width == int(1280 * 1.12)
+    assert out.height == round(out.width * 1.5)          # the photo's own shape
+
+
+def test_edge_pan_overrides_mats_and_blur(tmp_path):
+    path = tmp_path / "portrait.jpg"
+    _photo(900, 1200).save(path)
+    meta = PhotoMeta(path=str(path), width=900, height=1200)
+    for fit in ("auto", "mat", "blur", "contain", "cover"):
+        out = prepare.prepare([meta], (1280, 720), _pan_opts(fit=fit))
+        assert out.info["picframe3_fit"] == "pan", fit
+
+
+def test_edge_pan_trims_a_panorama_to_three_screens(tmp_path):
+    path = tmp_path / "pano.jpg"
+    _photo(8000, 1000).save(path)
+    meta = PhotoMeta(path=str(path), width=8000, height=1000)
+    out = prepare.prepare([meta], (1280, 720), _pan_opts())
+    tw, th = int(1280 * 1.12), int(720 * 1.12)
+    assert out.height == th
+    assert out.width == int(tw * prepare.PAN_MAX_OVERFLOW)
+
+
+def test_edge_pan_still_refuses_to_blow_up_a_thumbnail(tmp_path):
+    path = tmp_path / "tiny.jpg"
+    _photo(200, 300).save(path)
+    meta = PhotoMeta(path=str(path), width=200, height=300)
+    out = prepare.prepare([meta], (1920, 1080), _pan_opts())
+    assert out.info["picframe3_fit"] == "blur"
+
+
+def test_without_the_edge_pan_nothing_changes(tmp_path):
+    path = tmp_path / "portrait.jpg"
+    _photo(900, 1200).save(path)
+    meta = PhotoMeta(path=str(path), width=900, height=1200)
+    out = prepare.prepare([meta], (1280, 720),
+                          prepare.PrepareOptions(fit="auto", kenburns_headroom=1.12))
+    assert out.info["picframe3_fit"] == "mat"

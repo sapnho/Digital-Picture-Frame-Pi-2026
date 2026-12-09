@@ -169,6 +169,7 @@ function render(next) {
     contain: "whole, on a plain background",
     blur: "whole, on a blurred background",
     mat: "whole, in a mat",
+    pan: "whole, moving from edge to edge",
   };
   const chips = [];
   if (cur.shown_as) chips.push(`Shown ${FIT_WORDS[cur.shown_as] || cur.shown_as}`);

@@ -323,6 +323,8 @@ class PicFrame:
                 self.config.slideshow.kenburns_zoom
                 if self.config.slideshow.kenburns else 1.0
             ),
+            kenburns_pan=(self.config.slideshow.kenburns
+                          and self.config.slideshow.kenburns_style == "pan"),
         )
 
     # ------------------------------------------------------------------

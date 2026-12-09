@@ -102,7 +102,8 @@ NOTES = {
     "slideshow.video_mute": "Videos are silent by default; a frame on a shelf that suddenly talks is startling.",
     "slideshow.video_max_seconds": "Cut every video off after this many seconds. 0 plays each one to the end, however long it is \u2014 a video is never cut short by the picture interval.",
     "slideshow.kenburns": "Slow pan and zoom across each picture.",
-    "slideshow.kenburns_zoom": "How far in the pan starts, e.g. 1.12 = 12% larger than the screen.",
+    "slideshow.kenburns_style": "**Slow zoom** (`zoom`) moves gently into each picture as it is laid out, mat and all, and ends near the middle. **Pan across the whole picture** (`pan`) is the old picframe's Ken Burns: the whole photograph fills the screen and the view travels from one edge of it to the other, so the top and bottom of an upright photo or the ends of a panorama come into view in turn. While it is on, pictures are not put in a mat or on a blurred copy, because the photograph itself is what moves.",
+    "slideshow.kenburns_zoom": "How far in the zoom goes, e.g. 1.12 = 12% larger than the screen. With *Pan across the whole picture* it is how much extra room there is to move, so a picture shaped like the screen still drifts.",
     "viewer.fit": "How a picture is placed on the screen. `auto` decides by shape and is what most frames want.",
     "viewer.fit_choices": "What `fit: auto` may do with a picture whose shape does not match the panel. Several means \"pick one of these\", chosen from the file path so a given photograph always looks the same. A picture that already matches the panel is shown edge to edge regardless, because that crops nothing.",
     "viewer.fit_close": "What `fit: auto` does with a picture close to the screen's shape (within `mat_tolerance`): `cover` fills the screen and crops the small difference, `blur` shows all of it on a blurred copy of itself, `contain` on the background colour.",
@@ -238,7 +239,8 @@ NOTES = {
 LABELS = {
     "fps_limit": "Frame rate limit",
     "kenburns": "Ken Burns pan and zoom",
-    "kenburns_zoom": "Ken Burns starting zoom",
+    "kenburns_style": "Ken Burns movement",
+    "kenburns_zoom": "Ken Burns zoom",
     "video_max_seconds": "Stop a video after (s)",
     "transition_time": "Transition length (s)",
     "interval": "Seconds per picture",
@@ -549,6 +551,7 @@ CHOICES: dict[str, list[str]] = {
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "sync.folder_type": ["sendreceive", "receiveonly", "sendonly"],
     "viewer.mat_light": ["lamp", "top_left", "even"],
+    "slideshow.kenburns_style": ["zoom", "pan"],
 }
 
 #: Controls that need a list of options built at runtime.
@@ -559,6 +562,7 @@ DYNAMIC: dict[str, str] = {
     "viewer.fit_choices": "fits",
     "viewer.mat_style": "mat-styles",
     "viewer.mat_light": "mat-light",
+    "slideshow.kenburns_style": "kenburns-styles",
     "viewer.show_text": "caption-fields",
     "viewer.text_separator": "separator",
     "geo.detail": "geo-detail",
@@ -670,6 +674,8 @@ def _options() -> dict[str, list[dict[str, str]]]:
         "fits": pairs((n, fit_labels[n]) for n in AUTO_FITS),
         "mat-styles": pairs((n, STYLE_LABELS.get(n, n)) for n in STYLES),
         "mat-light": pairs((n, LIGHT_LABELS[n]) for n in LIGHTS),
+        "kenburns-styles": pairs([("zoom", "Slow zoom into the picture"),
+                                  ("pan", "Pan across the whole picture, like the old picframe")]),
         "caption-fields": pairs(CAPTION_FIELDS),
         "geo-detail": pairs(DETAIL_LABELS.items()),
         "separator": pairs([("  ·  ", "Dot  ·"), (" – ", "Dash  –"),
@@ -779,11 +785,17 @@ def _state_framing(c) -> str:
         does = [{"mat": "mats", "blur": "blurs behind", "contain": "letterboxes",
                  "cover": "crops"}.get(f, f) for f in (v.fit_choices or ["mat"])]
         bits.append(f"{' or '.join(does)} a mismatched shape")
+    s = c.slideshow
+    if s.kenburns and s.kenburns_style == "pan":
+        # Overrides the layout, so it has to be the first thing said.
+        return "Ken Burns across the whole picture · no mats while it is on"
     if v.fit in ("auto", "mat"):
         board = f"{v.mat_outer_border} px board"
         if v.mat_texture:
             board += " with paper grain"
         bits.append(board)
+    if s.kenburns:
+        bits.append("slow Ken Burns zoom")
     return " · ".join(bits)
 
 
@@ -955,7 +967,8 @@ JOBS = [
      "section": "viewer", "state": _state_framing,
      "fields": ["viewer.fit", "viewer.fit_choices", "viewer.fit_close", "viewer.mat_style",
                 "viewer.mat_outer_border", "viewer.mat_outer_color",
-                "viewer.mat_texture", "viewer.mat_light"]},
+                "viewer.mat_texture", "viewer.mat_light",
+                "slideshow.kenburns", "slideshow.kenburns_style"]},
     {"name": "captions", "kicker": "Captions", "title": "What is written over the picture",
      "section": "viewer", "state": _state_captions,
      "fields": ["viewer.show_text", "viewer.text_size", "viewer.text_seconds",

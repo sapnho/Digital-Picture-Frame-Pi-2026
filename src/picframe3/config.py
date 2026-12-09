@@ -75,6 +75,10 @@ class SlideshowConfig:
     video_mute: bool = True
     video_max_seconds: float = 0.0        # 0 = play to the end
     kenburns: bool = False
+    #: ``zoom``: a slow zoom into the picture as it is laid out (mat and all).
+    #: ``pan``: all of the photograph, filling the screen, travelled across
+    #: from one edge to the other at one zoom -- the old picframe's Ken Burns.
+    kenburns_style: str = "zoom"
     kenburns_zoom: float = 1.12
     #: Which transitions ``transition: random`` may draw from.  Empty means the
     #: standard pool; name a few to keep only the ones you like.

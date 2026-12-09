@@ -126,6 +126,10 @@ class Slide:
     kb_zoom: float = 1.12
     kb_from: tuple[float, float] = (0.0, 0.0)
     kb_to: tuple[float, float] = (0.0, 0.0)
+    #: Ken Burns "pan across the whole picture": the zoom holds still at
+    #: ``kb_zoom`` and ``kb_from``/``kb_to`` are fractions (-1..1) of the room
+    #: there is to move, so the view travels from one edge to the other.
+    kb_pan: bool = False
     duration: float = 30.0
     started: float = field(default_factory=time.monotonic)
     meta: object = None
@@ -151,6 +155,24 @@ class Slide:
         return cls(texture, kenburns=True, kb_zoom=zoom,
                    kb_from=(-vec[0], -vec[1]), kb_to=vec, duration=duration, **kw)
 
+    @classmethod
+    def with_edge_pan(cls, texture: Texture, duration: float, zoom: float = 1.12,
+                      **kw) -> Slide:
+        """Ken Burns as the old picframe did it: edge to edge, at one zoom.
+
+        The texture holds the whole photograph, so whatever does not fit on
+        the screen -- the top and bottom of a portrait on a landscape panel,
+        the far ends of a panorama -- is what the move travels across, from
+        one edge to the opposite one.  The zoom adds a little room on the
+        other side too, so a picture shaped like the screen still drifts.
+        Which way it goes is chosen per slide.
+        """
+        zoom = _sane_zoom(zoom)
+        dx = random.choice((-1.0, 1.0))
+        dy = random.choice((-1.0, 1.0))
+        return cls(texture, kenburns=True, kb_pan=True, kb_zoom=zoom,
+                   kb_from=(-dx, -dy), kb_to=(dx, dy), duration=duration, **kw)
+
     def xform(self, display_aspect: float, now: float | None = None) -> tuple[float, float, float, float]:
         """uv scale/offset that maps screen space to image space."""
         r = self.texture.aspect / display_aspect if display_aspect else 1.0
@@ -163,6 +185,19 @@ class Slide:
             t = (now or time.monotonic()) - self.started
             t = min(max(t / self.duration, 0.0), 1.0)
             t = t * t * (3.0 - 2.0 * t)          # ease so the drift never jerks
+            if self.kb_pan:
+                k = 1.0 / _sane_zoom(self.kb_zoom)
+                sx *= k
+                sy *= k
+                lim_x = max(0.0, (1.0 - sx) * 0.5)
+                lim_y = max(0.0, (1.0 - sy) * 0.5)
+                fx = self.kb_from[0] + (self.kb_to[0] - self.kb_from[0]) * t
+                fy = self.kb_from[1] + (self.kb_to[1] - self.kb_from[1]) * t
+                ox = min(max(fx, -1.0), 1.0) * lim_x
+                oy = min(max(fy, -1.0), 1.0) * lim_y
+                if self.flip_v:
+                    sy = -sy
+                return sx, sy, ox, oy
             # A slide built by hand (or from an unvalidated config) can carry
             # any kb_zoom at all, and a value below 1.0 makes this divide by
             # zero part way through the slide rather than at the first frame --

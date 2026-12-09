@@ -65,6 +65,11 @@ class PrepareOptions:
     mat_style: mat_module.MatStyle = None  # type: ignore[assignment]
     portrait_pairs: bool = False
     kenburns_headroom: float = 1.0    # render larger than the screen for panning
+    #: Ken Burns "pan across the whole picture": keep all of the photograph,
+    #: scaled to cover the screen, so the pan can travel from one edge of it
+    #: to the other.  Overrides mats and letterboxing, as the old picframe did:
+    #: what moves is the photograph, and a mat sliding past would not be one.
+    kenburns_pan: bool = False
     upscale_limit: float = 2.5        # never enlarge a small image more than this
     #: What ``fit="auto"`` may do with a picture that does not match the panel.
     fit_choices: tuple[str, ...] = ("mat",)
@@ -167,6 +172,40 @@ def open_oriented(path: str, *, target: tuple[int, int] | None = None,
 
 def _fit_cover(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     return ImageOps.fit(img, size, method=Image.LANCZOS, centering=(0.5, 0.42))
+
+
+#: How much longer than the screen a picture laid out for the edge-to-edge
+#: pan may be, along the side that overflows.  A portrait photograph on a
+#: landscape panel is about 2.4 screens tall; a 6:1 panorama would be 3.4
+#: screens wide and is trimmed to this, centred, so the pan does not race
+#: past it and the texture stays a size a Pi 4 can hold.
+PAN_MAX_OVERFLOW = 3.0
+
+
+def _fit_pan(img: Image.Image, size: tuple[int, int]) -> Image.Image:
+    """All of the picture, scaled so it covers ``size``, nothing cropped.
+
+    The renderer then moves across the part that does not fit, from one edge
+    to the other.  Only a picture more than ``PAN_MAX_OVERFLOW`` times longer
+    than the screen loses anything, and only at its two far ends.
+    """
+    tw, th = size
+    scale = max(tw / img.width, th / img.height)
+    w = max(tw, round(img.width * scale))
+    h = max(th, round(img.height * scale))
+    max_w, max_h = int(tw * PAN_MAX_OVERFLOW), int(th * PAN_MAX_OVERFLOW)
+    if w > max_w or h > max_h:
+        # Trim in the source's own pixels, before the resample, so the
+        # expensive step only ever sees what will be shown.
+        keep_w = min(img.width, max(1, round(max_w / scale)))
+        keep_h = min(img.height, max(1, round(max_h / scale)))
+        left = (img.width - keep_w) // 2
+        top = (img.height - keep_h) // 2
+        img = img.crop((left, top, left + keep_w, top + keep_h))
+        w, h = min(w, max_w), min(h, max_h)
+    if (w, h) == img.size:
+        return img.copy()
+    return img.resize((w, h), Image.LANCZOS)
 
 
 def _fit_contain(img: Image.Image, size: tuple[int, int],
@@ -277,6 +316,8 @@ def prepare(
             # would rather lose nothing, the picture goes on a blurred copy of
             # itself or on the background instead.
             fit = opts.fit_close if opts.fit_close in ("cover", "blur", "contain") else "cover"
+    if opts.kenburns_pan:
+        fit = "pan"
 
     if len(loaded) > 1 and fit != "mat":
         merged = pair_portraits(loaded[0], loaded[1], background=opts.background)
@@ -287,7 +328,7 @@ def prepare(
     if fit != "mat":
         scale = max(target[0] / src.width, target[1] / src.height)
         if scale > opts.upscale_limit:
-            fit = "blur" if fit == "cover" else fit
+            fit = "blur" if fit in ("cover", "pan") else fit
 
     if fit == "mat":
         out = mat_module.apply(loaded, target, style, seed=metas[0].path if metas else None)
@@ -295,6 +336,8 @@ def prepare(
         out = _fit_contain(src, target, opts.background)
     elif fit == "blur":
         out = _fit_blur(src, target, opts)
+    elif fit == "pan":
+        out = _fit_pan(src, target)
     else:
         out = _fit_cover(src, target)
 

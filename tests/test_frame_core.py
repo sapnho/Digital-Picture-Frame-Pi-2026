@@ -675,3 +675,67 @@ def test_the_state_says_how_long_the_slide_is():
     frame = _frame()
     frame.config.slideshow.interval = 180.0
     assert frame.state().slide_length == 180.0
+
+
+# -- Ken Burns: which movement a slide gets -----------------------------------
+
+def _shown_slide(monkeypatch, style: str, fit: str):
+    """Put one prepared picture on screen with fakes; return the Slide."""
+    from PIL import Image
+
+    from picframe3 import slideshow as slideshow_module
+    from picframe3.media.loader import PreparedSlide
+    from picframe3.media.metadata import PhotoMeta
+
+    class _Tex:
+        width, height = 1434, 2150
+        aspect = 1434 / 2150
+
+    monkeypatch.setattr(slideshow_module.Texture, "from_image",
+                        staticmethod(lambda *a, **k: _Tex()))
+    cfg = Config()
+    cfg.slideshow.kenburns = True
+    cfg.slideshow.kenburns_style = style
+    frame = PicFrame(cfg)
+    shown = []
+    frame.renderer = type("R", (), {"show": lambda self, s, **k: shown.append(s)})()
+    frame.library = type("L", (), {"mark_played": lambda self, *a: None})()
+    frame.playlist = type("P", (), {"round": 1, "peek": lambda self: []})()
+    frame.on_slide_shown = lambda group: None
+    record = type("Rec", (), {"id": 1, "is_video": False, "path": "/p/a.jpg"})()
+    image = Image.new("RGB", (8, 12))
+    image.info["picframe3_fit"] = fit
+    prepared = PreparedSlide(image=image, metas=[PhotoMeta(path="/p/a.jpg")], elapsed=0.0)
+    frame.slideshow._show([record], prepared)
+    return frame, shown[0]
+
+
+def test_the_pan_setting_gives_an_edge_to_edge_slide(monkeypatch):
+    frame, slide = _shown_slide(monkeypatch, "pan", "pan")
+    assert slide.kenburns and slide.kb_pan
+    assert frame.slideshow.current_fit == "pan"
+
+
+def test_the_zoom_setting_keeps_the_old_movement(monkeypatch):
+    _, slide = _shown_slide(monkeypatch, "zoom", "mat")
+    assert slide.kenburns and not slide.kb_pan
+
+
+def test_the_pan_setting_lays_pictures_out_whole():
+    cfg = Config()
+    cfg.slideshow.kenburns = True
+    cfg.slideshow.kenburns_style = "pan"
+    frame = PicFrame(cfg)
+    frame.renderer = type("R", (), {"size": (1920, 1080)})()
+    assert frame._prepare_options().kenburns_pan is True
+    cfg.slideshow.kenburns = False                  # the style alone does nothing
+    assert frame._prepare_options().kenburns_pan is False
+
+
+def test_the_ken_burns_style_accepts_only_its_two_names():
+    frame = PicFrame(Config())
+    frame.applier.apply = lambda key: None
+    frame._apply_setting("slideshow.kenburns_style", "Pan")
+    assert frame.config.slideshow.kenburns_style == "pan"
+    frame._apply_setting("slideshow.kenburns_style", "sideways")
+    assert frame.config.slideshow.kenburns_style == "pan"

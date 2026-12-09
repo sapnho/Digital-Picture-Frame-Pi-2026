@@ -95,3 +95,16 @@ def test_writing_the_new_file_round_trips(tmp_path):
     again = Config.from_file(str(out))
     assert again.viewer.locale == "de_DE.utf8"
     assert again.viewer.text_seconds == 40.0
+
+
+def test_ken_burns_from_picframe_keeps_its_edge_to_edge_movement(tmp_path):
+    path = tmp_path / "configuration.yaml"
+    path.write_text("viewer:\n  kenburns: True\nmodel:\n  pic_dir: ~/Pictures\n")
+    config, _ = migrate(str(path))
+    assert config.slideshow.kenburns is True
+    assert config.slideshow.kenburns_style == "pan"
+    plain = tmp_path / "plain.yaml"
+    plain.write_text("model:\n  pic_dir: ~/Pictures\n")
+    config, _ = migrate(str(plain))
+    assert config.slideshow.kenburns is False
+    assert config.slideshow.kenburns_style == "zoom"

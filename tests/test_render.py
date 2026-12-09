@@ -1,5 +1,7 @@
 """Renderer tests.  These drive real EGL/GLES through the offscreen backend."""
 
+import math
+
 import numpy as np
 import pytest
 from conftest import needs_gl
@@ -758,3 +760,95 @@ def test_a_frame_that_throws_does_not_cost_a_gbm_buffer(monkeypatch):
             be.end_frame()
 
     assert released == [7, 7, 7]             # every one of them came back
+
+
+# -- Ken Burns across the whole picture (the old picframe's way) -------------
+# Bob Burrough: the zoom only ever drifted near the middle.  The edge pan keeps
+# the zoom still and travels the whole of what does not fit on the screen.
+
+class _PortraitTexture:
+    """An upright photograph laid out whole for a landscape screen."""
+    width, height = 2150, 3225
+    aspect = 2150 / 3225
+
+
+def _pan_at(slide, t, aspect=16 / 9):
+    # Not 0.0: xform reads a falsy ``now`` as "use the real clock".
+    slide.started = 100.0
+    return slide.xform(aspect, now=100.0 + t * slide.duration)
+
+
+def test_edge_pan_travels_from_one_edge_to_the_other():
+    slide = Slide.with_edge_pan(_PortraitTexture(), duration=10.0, zoom=1.12)
+    sx0, sy0, ox0, oy0 = _pan_at(slide, 0.0)
+    sx1, sy1, ox1, oy1 = _pan_at(slide, 1.0)
+    lim_y = (1 - sy0) / 2
+    assert lim_y > 0.3                    # most of the portrait is off screen
+    # It starts at one edge and ends at the opposite one, all the way.
+    assert abs(oy0) == pytest.approx(lim_y)
+    assert oy1 == pytest.approx(-oy0)
+    assert abs(ox0) == pytest.approx((1 - sx0) / 2)
+    assert ox1 == pytest.approx(-ox0)
+
+
+def test_edge_pan_holds_the_zoom_still():
+    slide = Slide.with_edge_pan(_PortraitTexture(), duration=10.0, zoom=1.12)
+    scales = {tuple(round(v, 9) for v in _pan_at(slide, t)[:2]) for t in (0, 0.3, 0.7, 1)}
+    assert len(scales) == 1
+
+
+def test_edge_pan_never_shows_past_the_picture():
+    for _ in range(20):
+        slide = Slide.with_edge_pan(_PortraitTexture(), duration=10.0, zoom=1.3)
+        for t in (0.0, 0.1, 0.5, 0.9, 1.0):
+            sx, sy, ox, oy = _pan_at(slide, t)
+            assert abs(ox) <= (1 - sx) / 2 + 1e-9
+            assert abs(oy) <= (1 - sy) / 2 + 1e-9
+
+
+def test_edge_pan_still_drifts_on_a_picture_shaped_like_the_screen():
+    class Wide:
+        width, height, aspect = 2150, 1210, 2150 / 1210
+
+    slide = Slide.with_edge_pan(Wide(), duration=10.0, zoom=1.12)
+    _, _, ox0, oy0 = _pan_at(slide, 0.0)
+    _, _, ox1, oy1 = _pan_at(slide, 1.0)
+    assert abs(ox1 - ox0) > 0.05 and abs(oy1 - oy0) > 0.05
+
+
+def test_edge_pan_survives_a_nonsense_zoom():
+    slide = Slide.with_edge_pan(_PortraitTexture(), duration=10.0, zoom=0.0)
+    sx, sy, ox, oy = _pan_at(slide, 0.5)
+    assert all(math.isfinite(v) for v in (sx, sy, ox, oy))
+
+
+@needs_gl
+def test_edge_pan_shows_the_top_and_then_the_bottom_of_an_upright_photo(gl_backend):
+    """Drawn for real: red top half, blue bottom half, landscape screen.
+    The old zoom never left the middle, where the two meet."""
+    import time
+
+    from picframe3.media import prepare
+
+    photo = Image.new("RGB", (300, 450), (220, 30, 30))
+    photo.paste((30, 30, 220), (0, 225, 300, 450))
+    renderer = Renderer(gl_backend)
+    seen = []
+    for dy in (-1.0, 1.0):
+        laid_out = prepare._fit_pan(photo, (176, 100))
+        assert laid_out.size[1] > laid_out.size[0]            # nothing cropped
+        tex = Texture.from_image(laid_out, srgb=True)
+        slide = Slide.with_edge_pan(tex, duration=10.0, zoom=1.1)
+        slide.kb_from, slide.kb_to = (0.0, -dy), (0.0, dy)
+        colours = []
+        for t in (0.0, 1.0):
+            slide.started = time.monotonic() - t * slide.duration
+            renderer.current, renderer.previous = slide, None
+            renderer.draw()
+            r, _, b, _ = gl_backend.read_pixels()[45, 80]
+            colours.append("red" if r > b else "blue")
+        seen.append(tuple(colours))
+        renderer.current = None
+        tex.close()
+    renderer.close()
+    assert set(seen) == {("red", "blue"), ("blue", "red")}

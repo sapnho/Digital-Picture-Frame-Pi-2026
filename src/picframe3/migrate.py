@@ -145,6 +145,12 @@ def migrate(old_path: str, *, new_path: str | None = None) -> tuple[Config, list
         config.set("slideshow.order", "name")
         notes.append("model.shuffle was off; slideshow.order set to name")
 
+    # picframe's Ken Burns kept the whole photograph and travelled from one
+    # edge of it to the other.  Somebody who had it on had that look, so that
+    # is the movement they get, not picframe3's gentler zoom.
+    if config.slideshow.kenburns:
+        config.set("slideshow.kenburns_style", "pan")
+
     blend = _get(old, "viewer.blend_type")
     if blend:
         config.set("slideshow.transition", BLEND_TO_TRANSITION.get(blend, "fade"))
