@@ -56,6 +56,10 @@ def test_somebody_walking_in_turns_it_back_on():
 def test_the_person_who_just_left_does_not_wake_it_again():
     frame = _frame()
     frame.set_display(False)
+    # A round clock, not the runner's: with time.monotonic() at, say, 1234.56
+    # seconds, (off_at + 10) - off_at comes out a hair under 10 about one run
+    # in two hundred, and the re-arm check rightly says "not yet".
+    frame._display_off_at = 1000.0
     frame.note_motion(True, frame._display_off_at + 1)
     assert frame.display_on is False, "re-armed too soon"
     frame._apply_motion(frame._display_off_at + MOTION_REARM_SECONDS)
