@@ -193,7 +193,12 @@ def cmd_scan(args) -> int:
     from .media.geocode import Geocoder
 
     config = Config.load(args.config)
-    setup_logging(args.log_level or "INFO", "", False)
+    # The level set on the settings page counts here too: "with debug logging
+    # I can't find a hint" (#23) was this command ignoring it.  INFO stays the
+    # floor, because the scan's own progress lines are INFO.
+    configured = str(config.logging.level or "").upper()
+    setup_logging(args.log_level or ("DEBUG" if configured == "DEBUG" else "INFO"),
+                  "", False)
     library = Library(config.library.database)
     geocoder = None
     if config.geo.enabled:
@@ -246,14 +251,35 @@ def cmd_scan(args) -> int:
               f"set geo.enabled and geo.contact to turn them into place names")
     if result.errors:
         print(f"  {len(result.errors)} files could not be read")
-        for path in result.errors[:10]:
-            print(f"    {path}")
+        _print_unreadable(result)
     stats = library.stats()
     print(f"  index now holds {stats['files']} files "
           f"({stats['videos']} videos) across {stats['folders']} folders")
     scanner.close()
     library.close()
     return 0
+
+
+#: How many files of one kind ``picframe3 scan`` lists before it only counts.
+UNREADABLE_SHOWN = 20
+
+
+def _print_unreadable(result) -> None:
+    """List the files a scan could not read, grouped by the reason.
+
+    "47 files could not be read" and ten names, with the reason only in a debug
+    log, left nothing to act on.  Grouped, the answer is usually one line:
+    forty of them are HEIC pictures with a .jpg name.
+    """
+    groups: dict[str, list[str]] = {}
+    for path in result.errors:
+        groups.setdefault(result.reasons.get(path, "unknown"), []).append(path)
+    for why, paths in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        print(f"    {len(paths)} × {why}:")
+        for path in sorted(paths)[:UNREADABLE_SHOWN]:
+            print(f"      {path}")
+        if len(paths) > UNREADABLE_SHOWN:
+            print(f"      … and {len(paths) - UNREADABLE_SHOWN} more")
 
 
 def cmd_doctor(args) -> int:

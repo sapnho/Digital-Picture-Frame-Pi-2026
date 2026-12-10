@@ -212,9 +212,22 @@ def read(path: str, *, load_iptc: bool = True, load_xmp: bool = True) -> PhotoMe
     date, the tags and the caption together and make the whole file
     unindexable, so it was read again, and failed again, on every single scan.
     """
+    return read_with_reason(path, load_iptc=load_iptc, load_xmp=load_xmp)[0]
+
+
+def read_with_reason(path: str, *, load_iptc: bool = True,
+                     load_xmp: bool = True) -> tuple[PhotoMeta | None, str | None]:
+    """:func:`read`, plus a plain sentence saying why a file could not be read.
+
+    ``picframe3 scan`` used to report "47 files could not be read" and nothing
+    else; the reason went to the debug log, which the scan command did not
+    even honour.  The sentence names what the file really is where its first
+    bytes tell (a HEIC or a web page saved under a .jpg name, an interrupted
+    copy), because that is what the owner needs to put it right.
+    """
     ext = os.path.splitext(path)[1].lower()
     if ext in VIDEO_EXTENSIONS:
-        return _read_video(path)
+        return _read_video(path), None
     meta = PhotoMeta(path=path, is_video=False)
     try:
         with Image.open(path) as img:
@@ -231,14 +244,84 @@ def read(path: str, *, load_iptc: bool = True, load_xmp: bool = True) -> PhotoMe
                     # still worth indexing.
                     _log.debug("%s unreadable in %s: %s", stage, path, exc)
     except Exception as exc:
-        _log.debug("metadata read failed for %s: %s", path, exc)
-        return None
+        why = why_unreadable(path, exc)
+        _log.debug("metadata read failed for %s: %s (%s)", path, why, exc)
+        return None, why
     if meta.taken_at is None:
         try:
             meta.taken_at = os.path.getmtime(path)
         except OSError:
             pass
-    return meta
+    return meta, None
+
+
+def _heif_installed() -> bool:
+    try:
+        import pillow_heif  # type: ignore # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def why_unreadable(path: str, exc: BaseException) -> str:
+    """Say in one plain sentence why Pillow could not open *path*."""
+    if isinstance(exc, PermissionError):
+        return ("no permission to read it; give the file to the frame's user "
+                "(sudo chown) or make it readable (chmod a+r)")
+    if isinstance(exc, FileNotFoundError):
+        return "it was gone by the time it was read"
+    if isinstance(exc, Image.DecompressionBombError):
+        return (f"too large for the frame (more than "
+                f"{2 * (Image.MAX_IMAGE_PIXELS or 0) // 1_000_000} megapixels)")
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64)
+    except OSError as err:
+        return f"the file cannot be opened: {err.strerror or err}"
+    if not isinstance(exc, Image.UnidentifiedImageError):
+        detail = str(exc).replace(path, "").strip(" :'") or type(exc).__name__
+        kind = "JPEG" if head.startswith(b"\xff\xd8") else "picture"
+        return f"the {kind} is damaged or cut short ({detail})"
+    return _what_it_is(head)
+
+
+#: ISO base media "brands" (bytes 8..12) of the still-picture formats.
+_HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"}
+
+
+def _what_it_is(head: bytes) -> str:
+    """Name the format a file's first bytes give away, as advice."""
+    if not head.strip(b"\x00"):
+        return ("the file is empty inside (only zero bytes), so the copy was "
+                "probably interrupted; copy it again")
+    if head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand in (b"avif", b"avis"):
+            return "it is an AVIF picture, which this frame cannot open"
+        if brand in _HEIF_BRANDS:
+            if _heif_installed():
+                return "it is a HEIC picture that could not be decoded (damaged)"
+            return ("it is a HEIC picture (iPhone format) and HEIC support is "
+                    "not installed; picframe3 doctor says how to add it")
+        return "it is a video or other MP4-style file, not a picture"
+    if head.startswith(b"\xff\xd8"):
+        return "it starts like a JPEG but is damaged"
+    if head.startswith(b"\xff\x0a") or head[4:12] == b"JXL \r\n\x87\n":
+        return "it is a JPEG XL picture, which this frame cannot open"
+    low = head.lstrip().lower()
+    if low.startswith((b"<!doctype", b"<html", b"<?xml", b"<head", b"<svg")):
+        return "it is a web page or text file saved with a picture's name"
+    if head.startswith(b"%PDF"):
+        return "it is a PDF document, not a picture"
+    if head.startswith(b"PK\x03\x04"):
+        return "it is a ZIP archive (or an Office file), not a picture"
+    if head.startswith((b"II*\x00", b"MM\x00*")):
+        return ("it is a TIFF or camera RAW file in a form this frame cannot "
+                "open; save it as JPEG")
+    if head.startswith(b"8BPS"):
+        return "it is a Photoshop file in a form this frame cannot open"
+    return ("not a picture format the frame knows; it begins with "
+            + " ".join(f"{b:02x}" for b in head[:8]))
 
 
 def _read_exif(img: Image.Image, meta: PhotoMeta) -> None:

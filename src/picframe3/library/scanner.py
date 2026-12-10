@@ -40,6 +40,8 @@ class ScanResult:
     geocoded: int = 0
     seconds: float = 0.0
     errors: list[str] = field(default_factory=list)
+    #: Why each path in :attr:`errors` could not be read, in plain words.
+    reasons: dict[str, str] = field(default_factory=dict)
     #: Configured picture folders that were not there during this scan.  A
     #: missing folder is almost always an unmounted share, and the caller has
     #: to be able to tell that apart from an empty one.
@@ -200,10 +202,11 @@ class Scanner:
                 if self._unreadable.get(path) == (st.st_mtime, st.st_size):
                     result.skipped += 1
                     continue
-                meta = metadata.read(path)
+                meta, why = metadata.read_with_reason(path)
                 if meta is None:
                     self._unreadable[path] = (st.st_mtime, st.st_size)
                     result.errors.append(path)
+                    result.reasons[path] = why or "unknown"
                     continue
                 self._unreadable.pop(path, None)
                 location = None
@@ -303,6 +306,8 @@ class Scanner:
             # counting them as written would make the result a lie.
             _log.warning("could not index a batch of %d files: %s", len(batch), exc)
             result.errors.extend(meta.path for meta, *_ in batch)
+            for meta, *_ in batch:
+                result.reasons[meta.path] = f"could not be written to the index: {exc}"
         else:
             result.added += added
             result.updated += updated
@@ -343,10 +348,11 @@ class Scanner:
             if self.library.is_current(state, st.st_mtime, st.st_size):
                 result.skipped += 1
                 continue
-            meta = metadata.read(path)
+            meta, why = metadata.read_with_reason(path)
             if meta is None:
                 self._unreadable[path] = (st.st_mtime, st.st_size)
                 result.errors.append(path)
+                result.reasons[path] = why or "unknown"
                 continue
             self._unreadable.pop(path, None)
             location = None
