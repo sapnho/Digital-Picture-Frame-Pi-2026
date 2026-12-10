@@ -252,6 +252,8 @@ def cmd_scan(args) -> int:
     if result.errors:
         print(f"  {len(result.errors)} files could not be read")
         _print_unreadable(result)
+        _handle_damaged(result, library, config,
+                        move=getattr(args, "move_unreadable", False))
     stats = library.stats()
     print(f"  index now holds {stats['files']} files "
           f"({stats['videos']} videos) across {stats['folders']} folders")
@@ -280,6 +282,44 @@ def _print_unreadable(result) -> None:
             print(f"      {path}")
         if len(paths) > UNREADABLE_SHOWN:
             print(f"      … and {len(paths) - UNREADABLE_SHOWN} more")
+
+
+def _handle_damaged(result, library, config, *, move: bool) -> None:
+    """Offer, or with ``--move-unreadable`` do, the cleanup asked for in #23.
+
+    Without the option it only says how many of the unreadable files are
+    really broken and what would move them; nothing is touched.
+    """
+    from .library import cleanup
+
+    folder = config.library.deleted_folder
+    if not move:
+        found = cleanup.find_damaged(result.errors)
+        if found.damaged:
+            n = len(found.damaged)
+            print(f"  {n} of them {'is' if n == 1 else 'are'} damaged beyond use; "
+                  f"picframe3 scan --move-unreadable moves "
+                  f"{'it' if n == 1 else 'them'} to {folder}")
+        return
+    done = cleanup.move_damaged(result.errors, library, folder)
+    if done.moved:
+        n = len(done.moved)
+        print(f"  moved {n} damaged file{'' if n == 1 else 's'} to {folder}:")
+        for path in sorted(done.moved):
+            print(f"    {path}")
+        print("  They are on the Removed tab of the web page, where you can put "
+              "one back or delete them for good.")
+    else:
+        print("  none of them is damaged beyond use, so nothing was moved")
+    for path, why in sorted(done.failed.items()):
+        print(f"  could not move {path}: {why}")
+    if done.too_new:
+        print(f"  left {len(done.too_new)} recently changed file(s) alone, "
+              f"they may still be copying; run the scan again later")
+    left = len(result.errors) - len(done.moved) - len(done.failed) - len(done.too_new)
+    if left > 0:
+        print(f"  left {left} file(s) where they are: the frame cannot read them, "
+              f"but they are not damaged (see the reasons above)")
 
 
 def cmd_doctor(args) -> int:
@@ -1061,6 +1101,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="keep index entries whose files have gone")
     scan.add_argument("--regeocode", action="store_true",
                       help="discard the place names already resolved and look them up again")
+    scan.add_argument("--move-unreadable", action="store_true",
+                      help="move files that are damaged beyond use into the deleted "
+                           "folder (they appear on the Removed tab of the web page)")
     scan.set_defaults(func=cmd_scan)
 
     doctor = sub.add_parser("doctor", help="check the installation and the hardware")

@@ -42,6 +42,21 @@ _log = logging.getLogger(__name__)
 JOURNAL_NAME = "removals.jsonl"
 
 
+def free_path(folder: str, basename: str) -> str:
+    """A path in *folder* for *basename* that nothing occupies yet.
+
+    ``IMG_0001.jpg`` from two cameras must not overwrite each other in the
+    deleted folder, so the second becomes ``IMG_0001-1.jpg``.
+    """
+    destination = os.path.join(folder, basename)
+    stem, ext = os.path.splitext(basename)
+    n = 1
+    while os.path.exists(destination):
+        destination = os.path.join(folder, f"{stem}-{n}{ext}")
+        n += 1
+    return destination
+
+
 def _iso(stamp: float | None) -> str | None:
     if not stamp:
         return None
@@ -62,8 +77,13 @@ class RemovalLog:
 
     # -- writing -----------------------------------------------------------
     def record(self, record: Any, stored_as: str, *, source: str = "",
-               digest: str = "") -> dict[str, Any]:
-        """Note one removal.  ``record`` is a :class:`~picframe3.library.db.Record`."""
+               digest: str = "", reason: str = "") -> dict[str, Any]:
+        """Note one removal.  ``record`` is a :class:`~picframe3.library.db.Record`.
+
+        ``reason`` is set when the frame removed the file itself because it
+        was broken (``picframe3 scan --move-unreadable``), so that the row in
+        the Removed tab says why, rather than looking like somebody's choice.
+        """
         entry: dict[str, Any] = {
             "stored_as": stored_as,
             # What the picture *is*, so that a copy of it arriving later under
@@ -101,6 +121,7 @@ class RemovalLog:
             # Carried from the start so a line is self-describing: a reader
             # with no schema can see that purging is a thing that happens.
             "purged_at": None,
+            "reason": reason or None,
         }
         self._append(entry)
         return entry

@@ -655,7 +655,11 @@ function removalRow(r) {
   row.className = "removal" + (r.restored_at ? " is-restored" : "")
     + (r.purged_at ? " is-purged" : "");
 
-  const shot = r.on_disk
+  /* A file the scan moved because it was broken has no picture to show:
+     asking for its thumbnail only earns a broken-image icon. */
+  const shot = r.on_disk && r.reason
+    ? `<span class="shot"><span class="gone">damaged</span></span>`
+    : r.on_disk
     ? `<span class="shot"><img loading="lazy" alt=""
          src="/api/removed/${encodeURIComponent(r.stored_as)}/thumb?v=${
            Math.round(r.removed_at || 0)}"></span>`
@@ -677,6 +681,9 @@ function removalRow(r) {
       `<div class="line">${escapeHtml(said || taken)}${
         said ? ` · ${escapeHtml(taken)}` : ""}${r.is_video ? " · video" : ""}</div>` +
       `<div class="line">Removed ${escapeHtml(when)}${escapeHtml(by)}</div>` +
+      (r.reason
+        ? `<div class="line">Could not be read: ${escapeHtml(r.reason)}</div>`
+        : "") +
       `<div class="line from" title="${escapeHtml(r.original_path)}">${
         escapeHtml(r.original_path)}</div>` +
       (r.restored_at
@@ -819,7 +826,8 @@ async function emptyTrash() {
 
 function sourceName(source) {
   return { http: "web page", mqtt: "Home Assistant", keyboard: "keyboard",
-           gpio: "button", touch: "screen", internal: "frame" }[source] || source;
+           gpio: "button", touch: "screen", internal: "frame",
+           scan: "picframe3 scan" }[source] || source;
 }
 
 /* "Yesterday at 14:03" beats an ISO timestamp for the question actually being

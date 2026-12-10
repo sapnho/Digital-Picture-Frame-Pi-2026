@@ -543,6 +543,15 @@ raise `viewer.upscale_limit` if you would rather it enlarged.
 (`picframe3 doctor` prints the same command with the path your frame is
 actually running from.)
 
+**The scan says files could not be read** — `picframe3 scan` lists each one
+with the reason. Files that are damaged beyond use (an interrupted copy, bytes
+that are no picture at all) can be moved out of the way with
+`picframe3 scan --move-unreadable`. They go to the deleted folder and appear on
+the Removed tab of the web page, where you can put one back or delete them for
+good. HEIC pictures, files the frame may not read and other good files stay
+where they are, and so does anything changed in the last ten minutes, which may
+still be copying.
+
 **Photographs have stopped arriving over Syncthing** — `picframe3 sync` says
 where it stands: installed, running, which folder it keeps, who it is paired
 with and whether anything is waiting to be accepted. `picframe3 sync on`

@@ -291,37 +291,86 @@ _HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b
 
 def _what_it_is(head: bytes) -> str:
     """Name the format a file's first bytes give away, as advice."""
+    return _identify(head)[0]
+
+
+def _identify(head: bytes) -> tuple[str, bool]:
+    """The sentence for :func:`_what_it_is`, and whether the file is broken.
+
+    Broken means no program could make a picture of it: only zero bytes, a
+    JPEG that falls apart after its first bytes, or bytes that are no format
+    at all.  A HEIC, a video or a PDF is a good file of another kind, and
+    ``picframe3 scan --move-unreadable`` must leave it where it is.
+    """
     if not head.strip(b"\x00"):
         return ("the file is empty inside (only zero bytes), so the copy was "
-                "probably interrupted; copy it again")
+                "probably interrupted; copy it again"), True
     if head[4:8] == b"ftyp":
         brand = head[8:12]
         if brand in (b"avif", b"avis"):
-            return "it is an AVIF picture, which this frame cannot open"
+            return "it is an AVIF picture, which this frame cannot open", False
         if brand in _HEIF_BRANDS:
             if _heif_installed():
-                return "it is a HEIC picture that could not be decoded (damaged)"
+                return "it is a HEIC picture that could not be decoded (damaged)", False
             return ("it is a HEIC picture (iPhone format) and HEIC support is "
-                    "not installed; picframe3 doctor says how to add it")
-        return "it is a video or other MP4-style file, not a picture"
+                    "not installed; picframe3 doctor says how to add it"), False
+        return "it is a video or other MP4-style file, not a picture", False
     if head.startswith(b"\xff\xd8"):
-        return "it starts like a JPEG but is damaged"
+        return "it starts like a JPEG but is damaged", True
     if head.startswith(b"\xff\x0a") or head[4:12] == b"JXL \r\n\x87\n":
-        return "it is a JPEG XL picture, which this frame cannot open"
+        return "it is a JPEG XL picture, which this frame cannot open", False
     low = head.lstrip().lower()
     if low.startswith((b"<!doctype", b"<html", b"<?xml", b"<head", b"<svg")):
-        return "it is a web page or text file saved with a picture's name"
+        return "it is a web page or text file saved with a picture's name", False
     if head.startswith(b"%PDF"):
-        return "it is a PDF document, not a picture"
+        return "it is a PDF document, not a picture", False
     if head.startswith(b"PK\x03\x04"):
-        return "it is a ZIP archive (or an Office file), not a picture"
+        return "it is a ZIP archive (or an Office file), not a picture", False
     if head.startswith((b"II*\x00", b"MM\x00*")):
         return ("it is a TIFF or camera RAW file in a form this frame cannot "
-                "open; save it as JPEG")
+                "open; save it as JPEG"), False
     if head.startswith(b"8BPS"):
-        return "it is a Photoshop file in a form this frame cannot open"
+        return "it is a Photoshop file in a form this frame cannot open", False
     return ("not a picture format the frame knows; it begins with "
-            + " ".join(f"{b:02x}" for b in head[:8]))
+            + " ".join(f"{b:02x}" for b in head[:8])), True
+
+
+def damaged_reason(path: str) -> str | None:
+    """Say why *path* is broken beyond use, or ``None`` if it is not.
+
+    Looked at afresh rather than taken from a scan, because this decides
+    whether a file is moved out of the picture folders: a file that has been
+    copied again since the scan, or that opens now, stays.  Only files no
+    program could show count (see :func:`_identify`).  Everything else the
+    frame cannot read -- a HEIC without pillow-heif, a file it may not read,
+    a picture over the pixel limit, a share that hiccuped -- is a good file
+    that wants something fixed, and moving it would hide a photograph.
+    """
+    if os.path.splitext(path)[1].lower() in VIDEO_EXTENSIONS:
+        return None
+    try:
+        with Image.open(path):
+            return None
+    except Image.DecompressionBombError:
+        return None
+    except Image.UnidentifiedImageError:
+        try:
+            with open(path, "rb") as fh:
+                head = fh.read(64)
+        except OSError:
+            return None
+        why, broken = _identify(head)
+        return why if broken else None
+    except OSError as exc:
+        if exc.errno is not None:
+            # Permission, a file that went, an I/O error on a share: the
+            # system's trouble, not the file's.  Pillow's own "truncated" and
+            # "cannot identify" errors carry no errno.
+            return None
+        return why_unreadable(path, exc)
+    except Exception as exc:
+        # Pillow knew the format and could not open it: damaged.
+        return why_unreadable(path, exc)
 
 
 def _read_exif(img: Image.Image, meta: PhotoMeta) -> None:

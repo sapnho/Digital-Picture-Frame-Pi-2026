@@ -1515,6 +1515,7 @@ def _removal(entry: dict, folder: str, hold: dict | None = None) -> dict:
         "removed_at": entry.get("removed_at"),
         "removed_iso": entry.get("removed_iso") or "",
         "source": entry.get("source") or "",
+        "reason": entry.get("reason") or "",
         "taken_at": entry.get("taken_at"),
         "taken_iso": entry.get("taken_iso") or "",
         "title": entry.get("title") or "",

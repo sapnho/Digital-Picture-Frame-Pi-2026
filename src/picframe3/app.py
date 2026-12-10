@@ -23,7 +23,7 @@ from .library.ai_tags import AiTags
 from .library.db import Library, Record
 from .library.digest import file_digest
 from .library.playlist import ANY_OTHER, ORDER_STATE_KEY, Filters, Playlist, starting_order
-from .library.removed import JOURNAL_NAME, RemovalLog
+from .library.removed import JOURNAL_NAME, RemovalLog, free_path
 from .library.scanner import Scanner
 from .media import PrepareOptions, SlideLoader
 from .media import geocode as geocode_module
@@ -1232,12 +1232,7 @@ class PicFrame:
             return
         target_dir = os.path.expanduser(self.config.library.deleted_folder)
         os.makedirs(target_dir, exist_ok=True)
-        destination = os.path.join(target_dir, os.path.basename(record.path))
-        n = 1
-        while os.path.exists(destination):
-            stem, ext = os.path.splitext(os.path.basename(record.path))
-            destination = os.path.join(target_dir, f"{stem}-{n}{ext}")
-            n += 1
+        destination = free_path(target_dir, os.path.basename(record.path))
         try:
             # Off the event loop.  The deleted folder is often on another
             # filesystem -- a stick, a share -- and then this is a full copy:
