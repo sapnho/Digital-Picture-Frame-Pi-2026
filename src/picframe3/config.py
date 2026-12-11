@@ -69,6 +69,7 @@ class SlideshowConfig:
     recent_days: int = 7
     reshuffle_after: int = 1
     portrait_pairs: bool = False
+    portrait_pairs_same_folder: bool = False
     shuffle: bool = True                  # kept for compatibility with picframe
     paused: bool = False
     video_loop: bool = False

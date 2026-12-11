@@ -280,6 +280,7 @@ class PicFrame:
             recent_days=cfg.slideshow.recent_days,
             reshuffle_after=cfg.slideshow.reshuffle_after,
             portrait_pairs=self.pairs_fit(cfg.slideshow.portrait_pairs),
+            pairs_same_folder=cfg.slideshow.portrait_pairs_same_folder,
         )
         self.playlist.use_ai_tags = bool(cfg.mcp.use_ai_tags)
         # The last order somebody picked is the order in force, so the running

@@ -95,6 +95,7 @@ class ConfigApplier:
         frame.renderer.transition_time = cfg.transition_time
         frame.renderer.transition_pool = transitions.resolve_pool(cfg.transition_choices)
         frame.playlist.portrait_pairs = frame.pairs_fit(cfg.portrait_pairs)
+        frame.playlist.pairs_same_folder = bool(cfg.portrait_pairs_same_folder)
         frame.playlist.recent_days = cfg.recent_days
         if key.endswith("order"):
             frame.playlist.set_order(cfg.order)

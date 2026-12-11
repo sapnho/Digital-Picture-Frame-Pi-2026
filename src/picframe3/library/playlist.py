@@ -399,6 +399,7 @@ class Playlist:
         recent_days: int = 7,
         reshuffle_after: int = 1,
         portrait_pairs: bool = False,
+        pairs_same_folder: bool = False,
         history_size: int = 200,
         persist: bool = True,
     ):
@@ -408,6 +409,9 @@ class Playlist:
         self.recent_days = recent_days
         self.reshuffle_after = max(1, reshuffle_after)
         self.portrait_pairs = portrait_pairs
+        #: Pair an upright photograph only with another from its own folder
+        #: (``slideshow.portrait_pairs_same_folder``, issue #26).
+        self.pairs_same_folder = pairs_same_folder
         self.persist = persist
         #: Whether a tag filter also matches the tags an assistant gave a
         #: picture (``mcp.use_ai_tags``), in any of their languages.
@@ -426,6 +430,10 @@ class Playlist:
         self._passes = 0
         self._history: deque[list[int]] = deque(maxlen=history_size)
         self._future: deque[list[int]] = deque()
+        #: id -> folder for every upright still picture in the selection, so
+        #: looking for a partner from the same folder does not cost a database
+        #: query per picture passed over.
+        self._pairable: dict[int, str] = {}
         #: The group on screen.  An instance attribute, deliberately: as a
         #: class-level default it would be shared by every Playlist ever made.
         self.current_ids: list[int] = []
@@ -538,10 +546,13 @@ class Playlist:
         current = self.current_ids
         where, params = self._where()
         rows = self.library.connect().execute(
-            f"SELECT f.id, f.is_portrait, f.taken_at, f.mtime, f.play_round FROM files f "
+            f"SELECT f.id, f.is_portrait, f.is_video, f.folder, f.taken_at, f.mtime, "
+            f"f.play_round FROM files f "
             f"WHERE {where} ORDER BY {self._order_sql()}",
             params,
         ).fetchall()
+        self._pairable = {r["id"]: r["folder"] for r in rows
+                          if r["is_portrait"] and not r["is_video"]}
         if self.order == "shuffle":
             self._ids, self._pos = self._round_order(rows)
         elif self.order == "random":
@@ -671,15 +682,46 @@ class Playlist:
         self._pos += 1
         first = self._ids[self._pos]
         group = [first]
-        if self.portrait_pairs and self._pos + 1 < len(self._ids):
-            rec_a = self.library.get(first)
-            rec_b = self.library.get(self._ids[self._pos + 1])
-            if (rec_a is not None and rec_b is not None
-                    and rec_a.is_portrait and rec_b.is_portrait
-                    and not rec_a.is_video and not rec_b.is_video):
-                self._pos += 1
-                group.append(rec_b.id)
+        partner = self._partner_index(self._pos)
+        if partner is not None:
+            if partner != self._pos + 1:
+                # Bring the partner forward so it is used up here and does
+                # not come round again later in the same round.
+                self._ids.insert(self._pos + 1, self._ids.pop(partner))
+            self._pos += 1
+            group.append(self._ids[self._pos])
         return group
+
+    def _pair_folder(self, file_id: int) -> str | None:
+        """The folder of an upright still picture, None for anything else."""
+        if file_id in self._pairable:
+            return self._pairable[file_id]
+        # An id that came in after the last refresh (jump_to) is looked up.
+        rec = self.library.get(file_id)
+        if rec is None or not rec.is_portrait or rec.is_video:
+            return None
+        return rec.folder
+
+    def _partner_index(self, index: int) -> int | None:
+        """Where in the list the picture at ``index`` finds its pair partner.
+
+        Without ``pairs_same_folder`` only the very next picture can be the
+        partner, as before.  With it, the rest of the round is searched for
+        the first upright picture from the same folder, and a picture whose
+        folder has none left is shown alone.  Nothing is changed here, so
+        ``peek()`` can ask the same question as ``next()``.
+        """
+        if not self.portrait_pairs or index + 1 >= len(self._ids):
+            return None
+        folder = self._pair_folder(self._ids[index])
+        if folder is None:
+            return None
+        if not self.pairs_same_folder:
+            return index + 1 if self._pair_folder(self._ids[index + 1]) is not None else None
+        for i in range(index + 1, len(self._ids)):
+            if self._pair_folder(self._ids[i]) == folder:
+                return i
+        return None
 
     def _end_of_round(self) -> None:
         self._passes += 1
@@ -793,13 +835,9 @@ class Playlist:
             ids = list(self._future[0])
         elif self._pos + 1 < len(self._ids):
             ids = [self._ids[self._pos + 1]]
-            if self.portrait_pairs and self._pos + 2 < len(self._ids):
-                rec_a = self.library.get(ids[0])
-                rec_b = self.library.get(self._ids[self._pos + 2])
-                if (rec_a is not None and rec_b is not None
-                        and rec_a.is_portrait and rec_b.is_portrait
-                        and not rec_a.is_video and not rec_b.is_video):
-                    ids.append(rec_b.id)
+            partner = self._partner_index(self._pos + 1)
+            if partner is not None:
+                ids.append(self._ids[partner])
         elif self._ids:
             # The round is exhausted; what comes next is the first picture of
             # the next round.  Which one that is depends on a reshuffle that has

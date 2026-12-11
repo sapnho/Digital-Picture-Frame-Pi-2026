@@ -45,6 +45,7 @@ Pacing and sequencing: how long each picture stays, how it changes, what comes n
 | `recent_days` | integer | `7` | Pictures newer than this are shown first in each shuffle round. |
 | `reshuffle_after` | integer | `1` | Complete passes over the library before the order is shuffled again. |
 | `portrait_pairs` | boolean | `False` | Two upright photographs side by side on a landscape screen, each with its own caption. |
+| `portrait_pairs_same_folder` | boolean | `False` | With portrait pairs on, an upright photograph is paired only with another one from its own folder, taken from further along the round if need be. When its folder has none left, it is shown on its own. Useful when the folders hold one trip or one year each. |
 | `shuffle` | boolean | `True` | Kept only so a migrated picframe configuration still loads. It is ignored: `order` alone decides. *(advanced)* |
 | `paused` | boolean | `False` | Whether the frame starts paused. *(advanced)* |
 | `video_loop` | boolean | `False` | Repeat a short video until the picture interval is up, instead of moving on when it ends. |

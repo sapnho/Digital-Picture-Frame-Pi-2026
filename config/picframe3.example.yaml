@@ -69,6 +69,11 @@ slideshow:
   # Two upright photographs side by side on a landscape screen, each with
   # its own caption.
   portrait_pairs: false
+  # With portrait pairs on, an upright photograph is paired only with
+  # another one from its own folder, taken from further along the round if
+  # need be. When its folder has none left, it is shown on its own. Useful
+  # when the folders hold one trip or one year each.
+  portrait_pairs_same_folder: false
   # Kept only so a migrated picframe configuration still loads. It is
   # ignored: order alone decides. (advanced)
   shuffle: true

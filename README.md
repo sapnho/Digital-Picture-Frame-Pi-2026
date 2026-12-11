@@ -105,7 +105,8 @@ the Pi and nothing to rebuild when Mesa updates.
   view travelling from one edge of it to the other
 - **Procedural mats** — single, double, bevel, float, float-with-shadow, polaroid —
   with the board colour derived from the photograph and a generated paper grain
-- **Portrait pairing**: two upright photos side by side on a landscape panel
+- **Portrait pairing**: two upright photos side by side on a landscape panel,
+  if you like only two from the same folder
 - Blur-fill, cover, contain, or automatic per-image choice
 - Captions from EXIF / IPTC / XMP, reverse-geocoded place names, and a clock
 - **Video** playback with audio, hardware decoding where the Pi provides it —
