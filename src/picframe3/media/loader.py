@@ -34,6 +34,10 @@ class PreparedSlide:
     elapsed: float
     is_video: bool = False
     video_path: str | None = None
+    #: For a video in a mat: where in the picture the film is drawn, as
+    #: fractions (x, y, width, height from the top left).  None plays it
+    #: over the whole screen.
+    video_window: tuple[float, float, float, float] | None = None
 
     @property
     def primary(self) -> PhotoMeta:
@@ -68,6 +72,10 @@ class SlideLoader:
         t0 = time.monotonic()
         primary = metas[0]
         if primary.is_video:
+            from .prepare import video_gets_mat
+
+            if video_gets_mat(primary, self.screen_size, self.options):
+                return self._prepare_matted_video(primary, metas, t0)
             image = None
             if self.video_posters:
                 from .video import poster_frame
@@ -88,6 +96,31 @@ class SlideLoader:
         if image is None:
             return None
         return PreparedSlide(image=image, metas=list(metas), elapsed=time.monotonic() - t0)
+
+    def _prepare_matted_video(self, primary: PhotoMeta, metas: Sequence[PhotoMeta],
+                              t0: float) -> PreparedSlide:
+        """A video in a mat: the mat with the poster in its window (#27)."""
+        from .prepare import video_mat
+
+        poster = None
+        if self.video_posters:
+            from .video import poster_frame
+
+            # Asked for at the clip's own shape, fitted to the screen, so it
+            # arrives without the black bars a screen-sized poster has.
+            width, height = primary.display_size
+            scale = min(self.screen_size[0] / width, self.screen_size[1] / height)
+            poster = poster_frame(primary.path, (max(2, int(width * scale) // 2 * 2),
+                                                 max(2, int(height * scale) // 2 * 2)))
+        image = video_mat(primary, poster, self.screen_size, self.options)
+        return PreparedSlide(
+            image=image,
+            metas=list(metas),
+            elapsed=time.monotonic() - t0,
+            is_video=True,
+            video_path=primary.path,
+            video_window=image.info["picframe3_window"],
+        )
 
     # -- async API ---------------------------------------------------------
     async def load(self, metas: Sequence[PhotoMeta]) -> PreparedSlide | None:

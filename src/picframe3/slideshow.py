@@ -397,6 +397,18 @@ class SlideshowController:
         if video is None:                    # poster only: no player available
             return
         frame = video.poll()
+        window = getattr(prepared, "video_window", None)
+        if frame is not None and window is not None:
+            if renderer.paint_video(renderer.current, frame.data,
+                                    frame.width, frame.height, window):
+                # In a mat (viewer.mat_videos, #27): the frame went into the
+                # mat's opening, and the slide stays the matted picture.
+                self.frame.mark_dirty()
+                frame = None
+            else:
+                # The GPU would not draw into the mat; this film plays over
+                # the whole screen, and the question is not asked again.
+                prepared.video_window = None
         if frame is not None:
             renderer.current.flip_v = True
             # The frame arrives at the clip's own size (see VideoPlayer.play),

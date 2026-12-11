@@ -50,6 +50,29 @@ void main() {
 }
 """
 
+#: Draws a video frame into the window of a matted slide (issue #27).  The
+#: frame texture and the slide texture are both sRGB, so the GPU decodes on
+#: sampling and encodes again on writing: the pixels arrive unchanged.  Video
+#: frames come top row first, hence the flip.
+INSET_VERT = """#version 300 es
+layout(location = 0) in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+    v_uv = vec2(a_pos.x, 1.0 - a_pos.y);
+    gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+INSET_FRAG = """#version 300 es
+precision mediump float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_tex;
+void main() {
+    fragColor = vec4(texture(u_tex, v_uv).rgb, 1.0);
+}
+"""
+
 #: Turns that need the canvas: the picture is drawn upright on a canvas of
 #: the monitor's real (portrait) shape, then turned onto the panel.
 QUARTER_TURNS = (90, 270)
@@ -247,6 +270,11 @@ class Renderer:
         #: on first use and only when the frame is turned 90 or 270 degrees.
         self._canvas: tuple[int, Texture] | None = None
         self._turn_prog: Program | None = None
+        #: For a video in a mat: the program, a framebuffer that is pointed
+        #: at the slide's texture, and the texture each frame is uploaded to.
+        self._inset_prog: Program | None = None
+        self._inset_fbo = 0
+        self._inset_tex: Texture | None = None
 
         self._programs: dict[str, Program] = {}
         #: Transitions whose shader does not compile on this GPU.  A failure is
@@ -340,6 +368,64 @@ class Renderer:
             _log.info("drawing on a %dx%d canvas, turned %d degrees onto the panel",
                       self.width, self.height, self._rotate)
         return self._canvas
+
+    def paint_video(self, slide: Slide, data: bytes, width: int, height: int,
+                    window: tuple[float, float, float, float]) -> bool:
+        """Draw one video frame into ``window`` of the slide's own picture.
+
+        The slide's texture holds the mat, made when the slide was prepared;
+        the frame goes into the opening, on the GPU, and the rest of the mat
+        is left as it is.  Afterwards the slide is still one ordinary picture,
+        so transitions, the quarter turn, captions and screenshots need to know
+        nothing about it.  ``window`` is (x, y, width, height) as fractions of
+        the picture from its top left.  False when the GPU cannot draw into
+        the texture; the caller then shows the frame the old way.
+        """
+        target = slide.texture
+        if self._inset_prog is None:
+            self._inset_prog = Program(INSET_VERT, INSET_FRAG, "inset")
+            self._inset_fbo = gl.gen(gl.glGenFramebuffers)
+        if self._inset_tex is None:
+            self._inset_tex = Texture.empty(width, height, srgb=True)
+        self._inset_tex.update(data, width, height)
+
+        gl.glBindFramebuffer(gl.FRAMEBUFFER, self._inset_fbo)
+        gl.glFramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                                  gl.TEXTURE_2D, target.id, 0)
+        status = gl.glCheckFramebufferStatus(gl.FRAMEBUFFER)
+        if status != gl.FRAMEBUFFER_COMPLETE:
+            _log.warning("cannot draw a video into its mat (%s); playing it full screen",
+                         hex(status))
+            self.backend.begin_frame()
+            return False
+        fx, fy, fw, fh = window
+        tw, th = target.width, target.height
+        x = round(fx * tw)
+        w = round(fw * tw)
+        h = round(fh * th)
+        # The texture's rows run bottom up, the window is measured from the top.
+        y = th - round(fy * th) - h
+        gl.glViewport(x, y, w, h)
+        gl.glDisable(gl.BLEND)
+        self._inset_prog.use()
+        self._inset_tex.bind(0)
+        self._inset_prog.set1i("u_tex", 0)
+        gl.glBindVertexArray(self._quad)
+        gl.glDrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        # Back to whatever the backend draws on, at its own size.
+        self.backend.begin_frame()
+        return True
+
+    def _free_inset(self) -> None:
+        if self._inset_tex is not None:
+            self._inset_tex.close()
+            self._inset_tex = None
+        if self._inset_fbo:
+            gl.delete(gl.glDeleteFramebuffers, self._inset_fbo)
+            self._inset_fbo = 0
+        if self._inset_prog is not None:
+            self._inset_prog.close()
+            self._inset_prog = None
 
     def _free_canvas(self) -> None:
         if self._canvas is not None:
@@ -618,6 +704,7 @@ class Renderer:
             self._turn_prog.close()
             self._turn_prog = None
         self._free_canvas()
+        self._free_inset()
         self._blank.close()
         gl.delete(gl.glDeleteVertexArrays, self._quad)
         gl.delete(gl.glDeleteBuffers, self._vbo)

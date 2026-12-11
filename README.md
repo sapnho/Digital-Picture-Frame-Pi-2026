@@ -112,6 +112,7 @@ the Pi and nothing to rebuild when Mesa updates.
 - **Video** playback with audio, hardware decoding where the Pi provides it —
   4K on a Pi 5, up to 1080p on a Pi 4 *(see [which Raspberry
   Pi](docs/INSTALL.md#which-raspberry-pi))*
+  — and, if you like, in the same mat as the photographs
 - **HEIC/HEIF** (iPhone) support
 - **Photographs that arrive by themselves** — the setup offers Syncthing
   alongside the file share, installs it, points it at the picture folder and

@@ -130,6 +130,9 @@ class ViewerConfig:
     #: own colour taken from the photograph.
     mat_auto_inner_color: bool = True
     mat_bevel_width: int = 5
+    #: Videos in the same mat as photographs (issue #27).  Off, a video
+    #: plays letterboxed over the whole screen, as it always has.
+    mat_videos: bool = False
     #: Where the light on the mat comes from: ``lamp`` (a thin, sharp shadow
     #: under one lamp up and to the left), ``top_left`` (the same direction,
     #: soft, as by a window) or ``even`` (the same soft shadow on every edge).

@@ -548,4 +548,10 @@ def apply(
         _hairline(canvas, (photo_box[0] - 1, photo_box[1] - 1,
                            photo_box[2], photo_box[3]), inner)
 
-    return canvas.convert("RGB")
+    out = canvas.convert("RGB")
+    # Where each picture sits, so a video can later be drawn into exactly
+    # that window of the finished mat (issue #27).
+    out.info["picframe3_windows"] = [
+        (pos[0], pos[1], img.width, img.height) for img, pos in placements
+    ]
+    return out

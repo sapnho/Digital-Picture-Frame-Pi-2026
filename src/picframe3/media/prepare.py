@@ -64,6 +64,9 @@ class PrepareOptions:
     blur_dim: float = 0.55            # 0 = black edges, 1 = full-strength mirror
     mat_style: mat_module.MatStyle = None  # type: ignore[assignment]
     portrait_pairs: bool = False
+    #: Put a video in a mat when a photograph of its shape would get one
+    #: (``viewer.mat_videos``, issue #27).
+    mat_videos: bool = False
     kenburns_headroom: float = 1.0    # render larger than the screen for panning
     #: Ken Burns "pan across the whole picture": keep all of the photograph,
     #: scaled to cover the screen, so the pan can travel from one edge of it
@@ -271,6 +274,49 @@ def pick_auto_fit(choices: Sequence[str], seed: str = "") -> str:
     if len(wanted) == 1:
         return wanted[0]
     return random.Random(seed).choice(wanted)
+
+
+def video_gets_mat(meta: PhotoMeta, screen_size: tuple[int, int],
+                   opts: PrepareOptions) -> bool:
+    """Whether a video goes in a mat, decided as for a photo of its shape.
+
+    Only with ``mat_videos`` on.  ``fit: mat`` mats every video; ``fit: auto``
+    mats one whose shape is far enough from the screen's and whose treatment
+    from ``fit_choices`` is the mat.  Ken Burns does not count: videos are
+    never panned.
+    """
+    if not opts.mat_videos:
+        return False
+    width, height = meta.display_size
+    if width <= 0 or height <= 0:
+        return False
+    if opts.fit == "mat":
+        return True
+    if opts.fit == "auto":
+        return (mat_module.should_mat((width, height), screen_size,
+                                      opts.mat_style.tolerance)
+                and pick_auto_fit(opts.fit_choices, meta.path) == "mat")
+    return False
+
+
+def video_mat(meta: PhotoMeta, poster: Image.Image | None,
+              screen_size: tuple[int, int], opts: PrepareOptions) -> Image.Image:
+    """The mat for a video, with its poster frame in the window.
+
+    ``info["picframe3_window"]`` is where the picture sits, as fractions of
+    the image (x, y, width, height from the top left), so the video can be
+    drawn into it however large the texture ends up.
+    """
+    width, height = meta.display_size
+    if poster is None:
+        poster = Image.new("RGB", (max(1, width), max(1, height)), (0, 0, 0))
+    out = mat_module.apply([poster.convert("RGB")], screen_size, opts.mat_style,
+                           seed=meta.path)
+    x, y, w, h = out.info["picframe3_windows"][0]
+    out.info["picframe3_window"] = (x / out.width, y / out.height,
+                                    w / out.width, h / out.height)
+    out.info["picframe3_fit"] = "mat"
+    return out
 
 
 def prepare(

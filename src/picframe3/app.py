@@ -324,6 +324,7 @@ class PicFrame:
                 tolerance=v.mat_tolerance,
             ),
             portrait_pairs=self.pairs_fit(self.config.slideshow.portrait_pairs),
+            mat_videos=bool(v.mat_videos),
             kenburns_headroom=(
                 self.config.slideshow.kenburns_zoom
                 if self.config.slideshow.kenburns else 1.0

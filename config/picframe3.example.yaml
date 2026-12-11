@@ -161,6 +161,11 @@ viewer:
   # The chamfered cut of the opening, in pixels at 1080p, for the *_bevel
   # styles.
   mat_bevel_width: 5
+  # Videos go in the same mat as photographs: when a photograph of the
+  # video's shape would be matted (always with fit mat, or by the rules of
+  # auto), the video plays inside the mat's window instead of over the whole
+  # screen. Off, videos play over the whole screen as before.
+  mat_videos: false
   # **A lamp from the top left** is a framed print under a ceiling light:
   # the mat casts a thin, nearly black shadow along the top and left edges
   # of the photograph, and the bottom and right edges of the opening catch a
