@@ -63,7 +63,10 @@ SETTLE_SECONDS = 0.3
 #: switch on its own destructive tools would make the switch meaningless;
 #: ``http`` because every setting in it is a lock on this very door (the
 #: login, the names it answers to, whether Remove works over the network).
-LOCKED_SECTIONS = frozenset({"mcp", "http"})
+#: ``mail`` because pointing the mailbox at another server would hand that
+#: server the stored password, and widening the sender list decides who may
+#: put a picture on somebody's wall.
+LOCKED_SECTIONS = frozenset({"mcp", "http", "mail"})
 
 INSTRUCTIONS = (
     "picframe3 is a digital picture frame on a Raspberry Pi. Start with "

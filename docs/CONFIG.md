@@ -138,6 +138,24 @@ Syncthing — photographs that arrive by themselves from your phone, your Mac or
 | `gui_lan` | boolean | `True` | Syncthing listens on the frame itself out of the box, which on a Pi with no browser means nobody can open its page. On makes it reachable from your own network, the way the frame’s own page is — and, like it, with no password in front of it. |
 | `gui_port` | integer | `8384` | The port Syncthing’s own page is served on. 8384 unless something else on the frame already wants it. *(advanced)* |
 
+## `mail`
+
+Photographs by mail — pictures that family and friends send to a mailbox end up on the frame. Only mail from the senders listed here is taken, and only its pictures and videos.
+
+| key | type | default | |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Look into the mailbox every few minutes and put the pictures and videos from known senders on the frame. Best with a mailbox of its own, made for the frame, whose address only the family knows. |
+| `host` | string | *(empty)* | The mail server’s IMAP address: `imap.gmail.com`, `outlook.office365.com`, `imap.mail.me.com` (iCloud), `imap.gmx.net`, `imap.web.de`. |
+| `port` | integer | `993` | 993 with SSL, 143 with STARTTLS. *(advanced)* |
+| `security` | string | `'ssl'` | How the connection is encrypted. **SSL** on port 993 is what almost every provider offers. There is no unencrypted choice, because the password would cross the network as plain text. *(advanced)* |
+| `username` | string | *(empty)* | Usually the whole email address. |
+| `password` | string | *(empty)* | Gmail, Outlook and iCloud need an app password here, made in the account’s security settings, not the normal one. Stored in the config file in plain text, so keep that file to yourself. |
+| `mailbox` | string | `'INBOX'` | The folder in the mailbox to look in. `INBOX` unless a filter at the provider sorts the pictures somewhere else. *(advanced)* |
+| `senders` | list of strings | `[]` | Who may send pictures: `anna@example.com` for one address, `@example.com` for everybody at that domain, `*` for anybody. Empty takes nothing. A sender address is easy to forge, so mail that the provider itself marked as forged (DMARC) is left alone too, and the frame’s own address is best kept within the family. |
+| `check_minutes` | number | `15.0` | How often the frame looks. Mail from a whole backlog is fetched in steps of 25, a little after one another. |
+| `save_to` | string | `'Mail'` | The folder for the pictures, inside your first picture folder. Each file is named after the day the mail was sent, followed by its own name. Empty puts them straight into the picture folder. |
+| `after_fetch` | string | `'keep'` | **Keep** leaves every mail in the mailbox and remembers which ones it has already looked at. **Delete** deletes a mail once all its pictures are on the frame, which keeps a small mailbox from filling up. Mail from anybody else is never touched. |
+
 ## `geo`
 
 Turning GPS coordinates into place names for captions.

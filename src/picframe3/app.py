@@ -25,6 +25,7 @@ from .library.digest import file_digest
 from .library.playlist import ANY_OTHER, ORDER_STATE_KEY, Filters, Playlist, starting_order
 from .library.removed import JOURNAL_NAME, RemovalLog, free_path
 from .library.scanner import Scanner
+from .mail import MailWatch
 from .media import PrepareOptions, SlideLoader
 from .media import geocode as geocode_module
 from .media.geocode import Geocoder
@@ -80,6 +81,9 @@ class PicFrame:
             enabled=config.health.enabled,
         )
         self.updates = UpdateCheck(enabled=config.updates.check)
+        #: Photographs by mail.  Reads ``self.config`` on every pass, so a
+        #: reloaded configuration reaches it without being handed over.
+        self.mail = MailWatch(lambda: self.config, on_saved=self._mail_arrived)
         self.network = NetworkWatch(
             enabled=config.network.enabled,
             target=config.network.target,
@@ -377,6 +381,8 @@ class PicFrame:
         # while disabled, and switching it on in the settings then takes effect
         # at the next check rather than at the next restart.
         tasks.append(asyncio.create_task(self.network.run(), name="network"))
+        # Likewise the mailbox: nothing happens while `mail.enabled` is off.
+        tasks.append(asyncio.create_task(self.mail.run(), name="mail"))
         # The same for the motion sensor: it claims the pin the moment
         # `motion.enabled` is ticked, and lets it go when it is unticked.
         from .control.motion import MotionWatcher
@@ -1835,6 +1841,15 @@ class PicFrame:
                 self.current[0] = fresh
                 self._build_info_overlay(self.current)
                 self._dirty = True
+
+    def _mail_arrived(self, paths: list[str]) -> None:
+        """Pictures from the mailbox are on disk (called on the loop).
+
+        With the watcher on, inotify has already seen them arrive.  Without
+        it they would wait for the next hourly rescan, so ask for one now.
+        """
+        if not self.config.library.watch:
+            self.bus.submit(Command(Action.RESCAN, source="mail"))
 
     def _library_changed(self) -> None:
         if self.playlist is None:

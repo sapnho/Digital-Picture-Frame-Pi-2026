@@ -143,7 +143,8 @@ off without the frame ever having any other way to run something as root.
 ## Step 3 — Add pictures and index them
 
 Question 3 of the setup offered two ways of getting photographs onto the
-frame, and you can have both.
+frame, and you can have both. A third, by mail, is switched on later on the
+settings page.
 
 **Syncthing** pairs the frame with your phone, your Mac, your PC or a NAS once
 and then keeps a folder in step by itself — a photograph taken this afternoon
@@ -181,7 +182,28 @@ a folder onto it while you are on the same network:
   mapped to — usually `nobody` — and the setup switches that off.
 - **Windows:** Explorer → `\\frame\Pictures`
 
-Or, with neither:
+**By mail** is for the people who will never install Syncthing. The frame
+looks into a mailbox every quarter of an hour and takes the pictures and videos
+from the senders you name. A mailbox made just for the frame works best, with
+an address only the family knows. Fill it in on the settings page under
+**Pictures sent by email**:
+
+- **Mail server (IMAP):** `imap.gmail.com`, `outlook.office365.com`,
+  `imap.mail.me.com` (iCloud), `imap.gmx.net`, `imap.web.de`
+- **User name:** usually the whole address
+- **Password:** Gmail, Outlook and iCloud want an *app password*, which you
+  make in the account's security settings. The normal password is refused.
+- **Who may send pictures:** `anna@example.com` for one person, `@family.de`
+  for everybody at that domain, `*` for anybody. Empty takes nothing.
+
+**Look now** on the same card tries the settings straight away and says what
+it found; `picframe3 mail` does the same from a terminal. The pictures go into
+`Mail` inside the picture folder, named after the day they were sent. The mail
+stays in the mailbox unless you set **Afterwards** to delete it once its
+pictures are on the frame. Mail from anybody else is never touched, and nor is
+mail that your provider itself marked as forged.
+
+Or, with none of these:
 
 ```bash
 scp -r ~/Photos/Italy2025 pi@frame.local:~/Pictures/

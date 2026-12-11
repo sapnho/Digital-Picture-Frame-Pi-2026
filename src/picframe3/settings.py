@@ -216,6 +216,15 @@ class ConfigApplier:
         switch = bool(config.sync.enabled) if key.endswith("enabled") else None
         sync_module.apply_async(config, switch=switch)
 
+    def _on_mail(self, key: str) -> None:
+        """The watcher reads its settings afresh on every pass, so all a
+        change needs is a look soon, rather than in up to a quarter of an hour
+        -- which is also how somebody filling in the card sees at once whether
+        the password was right."""
+        mail = getattr(self.frame, "mail", None)
+        if mail is not None and self.frame.config.mail.enabled:
+            mail.soon()
+
     def _on_library(self, key: str) -> None:
         frame = self.frame
         cfg = frame.config.library

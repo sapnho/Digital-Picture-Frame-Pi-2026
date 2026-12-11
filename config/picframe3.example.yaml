@@ -288,6 +288,49 @@ sync:
   # on the frame already wants it. (advanced)
   gui_port: 8384
 
+# Photographs by mail — pictures that family and friends send to a mailbox
+# end up on the frame. Only mail from the senders listed here is taken,
+# and only its pictures and videos.
+mail:
+  # Look into the mailbox every few minutes and put the pictures and videos
+  # from known senders on the frame. Best with a mailbox of its own, made
+  # for the frame, whose address only the family knows.
+  enabled: false
+  # The mail server’s IMAP address: imap.gmail.com, outlook.office365.com,
+  # imap.mail.me.com (iCloud), imap.gmx.net, imap.web.de.
+  host: ''
+  port: 993               # 993 with SSL, 143 with STARTTLS. (advanced)
+  # How the connection is encrypted. **SSL** on port 993 is what almost
+  # every provider offers. There is no unencrypted choice, because the
+  # password would cross the network as plain text. (advanced)
+  security: ssl
+  username: ''            # Usually the whole email address.
+  # Gmail, Outlook and iCloud need an app password here, made in the
+  # account’s security settings, not the normal one. Stored in the config
+  # file in plain text, so keep that file to yourself.
+  password: ''
+  # The folder in the mailbox to look in. INBOX unless a filter at the
+  # provider sorts the pictures somewhere else. (advanced)
+  mailbox: INBOX
+  # Who may send pictures: anna@example.com for one address, @example.com
+  # for everybody at that domain, * for anybody. Empty takes nothing. A
+  # sender address is easy to forge, so mail that the provider itself marked
+  # as forged (DMARC) is left alone too, and the frame’s own address is best
+  # kept within the family.
+  senders: []
+  # How often the frame looks. Mail from a whole backlog is fetched in steps
+  # of 25, a little after one another.
+  check_minutes: 15.0
+  # The folder for the pictures, inside your first picture folder. Each file
+  # is named after the day the mail was sent, followed by its own name.
+  # Empty puts them straight into the picture folder.
+  save_to: Mail
+  # **Keep** leaves every mail in the mailbox and remembers which ones it
+  # has already looked at. **Delete** deletes a mail once all its pictures
+  # are on the frame, which keeps a small mailbox from filling up. Mail from
+  # anybody else is never touched.
+  after_fetch: keep
+
 # Turning GPS coordinates into place names for captions.
 geo:
   enabled: false          # Reverse-geocode GPS coordinates into place names.

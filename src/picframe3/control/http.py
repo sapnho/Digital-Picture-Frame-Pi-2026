@@ -758,6 +758,22 @@ class HttpServer:
                 raise HTTPException(400, str(exc)) from exc
             return await _in_thread(sync_module.status, self.app.config)
 
+        # -- photographs by mail ----------------------------------------
+        @api.get("/api/mail", dependencies=guard)
+        async def mail_status():
+            """When the frame last looked into the mailbox, and what it found."""
+            return self.app.mail.snapshot()
+
+        @api.post("/api/mail/check", dependencies=guard)
+        async def mail_check():
+            """Look into the mailbox now, and answer when it is done.
+
+            Also works while ``mail.enabled`` is off, so the settings can be
+            tried out before the frame starts looking on its own.
+            """
+            await self.app.mail.check_async()
+            return self.app.mail.snapshot()
+
         # -- library ---------------------------------------------------
         # Everything below reads SQLite, so everything below reads it in a
         # worker thread: a library of forty thousand photographs is several

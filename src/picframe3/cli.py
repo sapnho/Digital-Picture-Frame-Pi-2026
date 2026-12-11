@@ -887,6 +887,33 @@ def cmd_sync(args) -> int:
     return 0
 
 
+def cmd_mail(args) -> int:
+    """Look into the mailbox once, now, and say what happened.
+
+    For setting the mailbox up from an SSH session, and for finding out why
+    nothing arrives: the answer is the same sentence the settings page shows,
+    with the notes behind it.  It works while ``mail.enabled`` is off, so the
+    settings can be tried before the frame starts looking on its own.
+    """
+    setup_logging(args.log_level or "WARNING", "", False)
+    from . import mail as mail_module
+
+    config = Config.load(args.config)
+    print(f"looking into {config.mail.username or '?'} on {config.mail.host or '?'}…")
+    result = mail_module.check(config)
+    print(("✓ " if result.ok else "✗ ") + result.summary())
+    for path in result.saved:
+        print(f"  saved  {path}")
+    for note in result.notes:
+        print(f"  note   {note}")
+    if result.more:
+        print("  more mail is waiting; run it again, or let the frame fetch it")
+    if result.ok and not config.mail.enabled:
+        print("Looking on its own is still off: tick “Fetch pictures from a "
+              "mailbox” on the settings page.")
+    return 0 if result.ok else 1
+
+
 def cmd_demo(args) -> int:
     """Render sample frames offscreen -- useful before any hardware exists."""
     setup_logging(args.log_level or "INFO", "", False)
@@ -1122,6 +1149,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="status (default), on, off, or folder to create "
                             "or re-align the frame's folder")
     syncp.set_defaults(func=cmd_sync)
+
+    mailp = sub.add_parser("mail", help="look into the mailbox for pictures now")
+    mailp.set_defaults(func=cmd_mail)
 
     demo = sub.add_parser("demo", help="render sample frames to a PNG, offscreen")
     demo.add_argument("-o", "--output", default="picframe3-demo.png")

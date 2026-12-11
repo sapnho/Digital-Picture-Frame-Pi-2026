@@ -268,6 +268,13 @@ class MqttBridge:
         if command.action is Action.SET_CONFIG:
             from ..uischema import check_path_setting
 
+            if str(command.payload.get("key") or "").startswith("mail."):
+                # Pointing the mailbox at another server hands that server the
+                # stored password, and the sender list decides who may put a
+                # picture on the wall.  Neither is for a broker message.
+                _log.warning("refusing a mail setting over MQTT: those are "
+                             "changed on the frame's own web page")
+                return False
             problem = check_path_setting(str(command.payload.get("key") or ""),
                                          command.payload.get("value"),
                                          self.app.config)

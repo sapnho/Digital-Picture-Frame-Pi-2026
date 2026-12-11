@@ -1167,6 +1167,15 @@ function drawSheetExtra(job) {
     drawMotion();
     return;
   }
+  if (job && job.name === "mail") {
+    box.hidden = false;
+    box.innerHTML = `<div class="panel"><p class="muted">Asking the frame…</p></div>`;
+    refreshMail();
+    // The frame looks a few seconds after a setting here changes, so the
+    // panel keeps asking while it is open and shows the answer as it comes.
+    syncTimer = setInterval(refreshMail, 4000);
+    return;
+  }
   if (!job || job.name !== "sync") {
     box.hidden = true;
     box.innerHTML = "";
@@ -1189,6 +1198,75 @@ async function refreshSync() {
     $("#sheet-extra").innerHTML =
       `<div class="panel"><p class="muted">The frame could not be asked about ` +
       `Syncthing just now.</p></div>`;
+  }
+}
+
+/* ---- Photographs by mail ---------------------------------------------------
+   When the frame last looked into the mailbox and what it found, and a button
+   to look now. The frame writes every sentence here (picframe3/mail.py), so
+   the terminal command and this panel say the same thing. */
+async function refreshMail() {
+  if (openJob !== "mail") return stopSyncPolling();
+  try {
+    drawMail(await api("/api/mail"));
+  } catch (err) {
+    delete $("#sheet-extra").dataset.drawn;
+    $("#sheet-extra").innerHTML =
+      `<div class="panel"><p class="muted">The frame could not be asked about ` +
+      `the mailbox just now.</p></div>`;
+  }
+}
+
+function drawMail(m) {
+  const box = $("#sheet-extra");
+  const rows = [];
+  if (!m.enabled) {
+    rows.push(`<p class="muted">Off. Fill in the mailbox below and tick
+      “Fetch pictures from a mailbox”. “Look now” tries the settings first.</p>`);
+  }
+  if (m.missing && m.missing.length) {
+    rows.push(`<p class="muted">Still missing: ${escapeHtml(m.missing.join(", "))}.</p>`);
+  }
+  if (m.checking) {
+    rows.push(`<p><strong>Looking into the mailbox…</strong></p>`);
+  } else if (m.last_check_ago != null) {
+    rows.push(`<p class="${m.ok ? "" : "sync-error"}">Looked ${aboutTime(m.last_check_ago)}
+      ago: ${escapeHtml(m.summary)}</p>`);
+  } else {
+    rows.push(`<p class="muted">The frame has not looked into the mailbox yet.</p>`);
+  }
+  for (const note of m.notes || []) {
+    rows.push(`<p class="muted">${escapeHtml(note)}</p>`);
+  }
+  if (m.enabled && !m.checking && m.next_check_in != null) {
+    rows.push(`<p class="muted">Next look in ${aboutTime(m.next_check_in)}.</p>`);
+  }
+  if (m.folder) {
+    rows.push(`<p class="muted">Pictures go to <code>${escapeHtml(m.folder)}</code>.</p>`);
+  }
+  if (m.recent && m.recent.length) {
+    rows.push(`<p class="sync-head">Arrived since the frame started</p>` +
+      m.recent.map((name) => `<p class="sync-row">${escapeHtml(name)}</p>`).join(""));
+  }
+  rows.push(`<p><button class="btn btn-primary" data-mail="check" type="button"
+    ${m.checking ? "disabled" : ""}>Look now</button></p>`);
+  const html = `<div class="panel">${rows.join("")}</div>`;
+  if (box.dataset.drawn === html) return;
+  box.innerHTML = html;
+  box.dataset.drawn = html;
+  const button = box.querySelector("[data-mail=check]");
+  if (button) button.onclick = () => mailCheck(button);
+}
+
+async function mailCheck(button) {
+  button.disabled = true;
+  button.textContent = "Looking…";
+  try {
+    const m = await api("/api/mail/check", { method: "POST", body: "{}" });
+    if (openJob === "mail") drawMail(m);
+  } catch (err) {
+    button.textContent = "That did not work";
+    setTimeout(() => { button.disabled = false; button.textContent = "Look now"; }, 2500);
   }
 }
 

@@ -32,6 +32,9 @@ SECTION_PROSE = {
     "library": "Where the photographs are and how they are indexed.",
     "sync": "Syncthing \u2014 photographs that arrive by themselves from your phone, "
             "your Mac or a NAS, without anybody copying anything.",
+    "mail": "Photographs by mail \u2014 pictures that family and friends send to a "
+            "mailbox end up on the frame. Only mail from the senders listed here is "
+            "taken, and only its pictures and videos.",
     "geo": "Turning GPS coordinates into place names for captions.",
     "mqtt": "The broker, and the Home Assistant device it announces.",
     "http": "The web interface and REST API.",
@@ -61,6 +64,7 @@ SECTION_LABELS = {
     "viewer": "Picture and captions",
     "library": "Library",
     "sync": "Syncthing",
+    "mail": "Photographs by mail",
     "geo": "Place names",
     "mqtt": "MQTT and Home Assistant",
     "http": "Web interface",
@@ -166,6 +170,17 @@ NOTES = {
     "sync.versioning_days": "Days Syncthing keeps its own copy of anything deleted or overwritten in that folder \u2014 the safety net under a two-way folder. 0 switches the trash can off.",
     "sync.gui_lan": "Syncthing listens on the frame itself out of the box, which on a Pi with no browser means nobody can open its page. On makes it reachable from your own network, the way the frame\u2019s own page is \u2014 and, like it, with no password in front of it.",
     "sync.gui_port": "The port Syncthing\u2019s own page is served on. 8384 unless something else on the frame already wants it.",
+    "mail.enabled": "Look into the mailbox every few minutes and put the pictures and videos from known senders on the frame. Best with a mailbox of its own, made for the frame, whose address only the family knows.",
+    "mail.host": "The mail server\u2019s IMAP address: `imap.gmail.com`, `outlook.office365.com`, `imap.mail.me.com` (iCloud), `imap.gmx.net`, `imap.web.de`.",
+    "mail.port": "993 with SSL, 143 with STARTTLS.",
+    "mail.security": "How the connection is encrypted. **SSL** on port 993 is what almost every provider offers. There is no unencrypted choice, because the password would cross the network as plain text.",
+    "mail.username": "Usually the whole email address.",
+    "mail.password": "Gmail, Outlook and iCloud need an app password here, made in the account\u2019s security settings, not the normal one. Stored in the config file in plain text, so keep that file to yourself.",
+    "mail.mailbox": "The folder in the mailbox to look in. `INBOX` unless a filter at the provider sorts the pictures somewhere else.",
+    "mail.senders": "Who may send pictures: `anna@example.com` for one address, `@example.com` for everybody at that domain, `*` for anybody. Empty takes nothing. A sender address is easy to forge, so mail that the provider itself marked as forged (DMARC) is left alone too, and the frame\u2019s own address is best kept within the family.",
+    "mail.check_minutes": "How often the frame looks. Mail from a whole backlog is fetched in steps of 25, a little after one another.",
+    "mail.save_to": "The folder for the pictures, inside your first picture folder. Each file is named after the day the mail was sent, followed by its own name. Empty puts them straight into the picture folder.",
+    "mail.after_fetch": "**Keep** leaves every mail in the mailbox and remembers which ones it has already looked at. **Delete** deletes a mail once all its pictures are on the frame, which keeps a small mailbox from filling up. Mail from anybody else is never touched.",
     "geo.enabled": "Reverse-geocode GPS coordinates into place names.",
     "geo.contact": "**Required when enabled.** Nominatim's usage policy needs a way to reach you.",
     "geo.language": "Two-letter code: the language place names come back in.",
@@ -287,6 +302,17 @@ LABELS = {
     "sync.versioning_days": "Keep deleted files for (days)",
     "sync.gui_lan": "Syncthing\u2019s own page on the network",
     "sync.gui_port": "Syncthing\u2019s port",
+    "mail.enabled": "Fetch pictures from a mailbox",
+    "mail.host": "Mail server (IMAP)",
+    "mail.port": "Port",
+    "mail.security": "Encryption",
+    "mail.username": "User name",
+    "mail.password": "Password",
+    "mail.mailbox": "Folder in the mailbox",
+    "mail.senders": "Who may send pictures",
+    "mail.check_minutes": "Look every (minutes)",
+    "mail.save_to": "Save the pictures in",
+    "mail.after_fetch": "Afterwards",
     "detail": "How much of the address",
     "suppress": "Never show these names",
     "dim_schedule": "Dimming schedule",
@@ -450,7 +476,7 @@ def check_path_setting(key: str, value: Any, config: Any = None) -> str | None:
 #: Free-text fields whose value is a secret and must never be echoed back.
 #: The web interface is usually open on a home network, so ``GET /api/config``
 #: returning the MQTT password in clear would be a real leak.
-SECRETS = {"mqtt.password", "http.auth_password"}
+SECRETS = {"mqtt.password", "http.auth_password", "mail.password"}
 
 #: What a secret reads as over the API.  Writing it back changes nothing, so a
 #: read-modify-write of the whole configuration cannot blank a password.
@@ -471,7 +497,7 @@ def redact(data: dict) -> dict:
 #: the config file and takes effect when the frame restarts, and the page says
 #: so rather than leaving the owner to wonder why nothing happened.
 LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "motion", "health", "network",
-                 "sync", "updates", "mcp"}
+                 "sync", "mail", "updates", "mcp"}
 LIVE_KEYS = {
     "display.brightness", "display.background",
     "library.subfolder", "logging.level",
@@ -525,6 +551,8 @@ LIMITS: dict[str, tuple[float | None, float | None]] = {
     "http.port": (1, 65535),
     "sync.gui_port": (1, 65535),
     "sync.versioning_days": (0, 3650),
+    "mail.port": (1, 65535),
+    "mail.check_minutes": (1.0, 1440.0),
     "mqtt.port": (1, 65535),
     "mqtt.publish_interval": (1.0, None),
     "mqtt.image_width": (64, 4096),
@@ -550,6 +578,8 @@ CHOICES: dict[str, list[str]] = {
     "viewer.clock_position": ["TL", "TC", "TR", "BL", "BC", "BR"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "sync.folder_type": ["sendreceive", "receiveonly", "sendonly"],
+    "mail.security": ["ssl", "starttls"],
+    "mail.after_fetch": ["keep", "delete"],
     "viewer.mat_light": ["lamp", "top_left", "even"],
     "slideshow.kenburns_style": ["zoom", "pan"],
 }
@@ -570,6 +600,8 @@ DYNAMIC: dict[str, str] = {
     "library.subfolder": "folders",
     "display.rotate": "rotate",
     "sync.folder_type": "sync-directions",
+    "mail.security": "mail-security",
+    "mail.after_fetch": "mail-after",
     "viewer.locale": "locales",
 }
 
@@ -582,6 +614,7 @@ ADVANCED = {
     "viewer.max_decode_megapixels", "viewer.shrink_oversized",
     "library.database", "library.deleted_folder", "library.follow_links",
     "sync.folder_id", "sync.folder_label", "sync.gui_port",
+    "mail.port", "mail.security", "mail.mailbox",
     "library.prune_max_fraction",
     "geo.cache",
     "mqtt.discovery_prefix", "mqtt.topic_prefix", "mqtt.tls_ca",
@@ -684,6 +717,14 @@ def _options() -> dict[str, list[dict[str, str]]]:
                          ("90", "Portrait \u2014 monitor turned clockwise"),
                          ("270", "Portrait \u2014 monitor turned anticlockwise"),
                          ("180", "Upside down")]),
+        "mail-security": pairs([
+            ("ssl", "SSL \u2014 port 993"),
+            ("starttls", "STARTTLS \u2014 port 143"),
+        ]),
+        "mail-after": pairs([
+            ("keep", "Keep the mail in the mailbox"),
+            ("delete", "Delete the mail once its pictures are on the frame"),
+        ]),
         "sync-directions": pairs([
             ("sendreceive", "Send & receive \u2014 two-way"),
             ("receiveonly", "Receive only \u2014 the frame never sends a change"),
@@ -854,6 +895,26 @@ def _state_sync(c) -> str:
     return "On \u00b7 " + " \u00b7 ".join(bits)
 
 
+def _state_mail(c) -> str:
+    """Who may send, how often the frame looks, and where the pictures go."""
+    from .mail import missing, sender_entries
+
+    m = c.mail
+    if not m.enabled:
+        return "Off \u2014 pictures do not come by mail"
+    gaps = missing(c)
+    if gaps:
+        return "On \u00b7 still missing " + " and ".join(
+            [", ".join(gaps[:-1]), gaps[-1]] if len(gaps) > 1 else gaps)
+    entries = sender_entries(m.senders)[0]
+    who = "anybody" if "*" in entries else _list(entries, 2)
+    bits = [f"from {who}", f"every {_n(m.check_minutes)} min",
+            f"into {m.save_to.strip('/') or 'the picture folder'}"]
+    if m.after_fetch == "delete":
+        bits.append("mail deleted afterwards")
+    return "On \u00b7 " + " \u00b7 ".join(bits)
+
+
 def _state_video(c) -> str:
     s = c.slideshow
     if not c.library.include_videos:
@@ -987,6 +1048,10 @@ JOBS = [
      # thing. It is still in the full list, like every other setting.
      "fields": ["sync.folder_path", "sync.folder_type",
                 "sync.versioning_days", "sync.gui_lan"]},
+    {"name": "mail", "kicker": "Mail", "title": "Pictures sent by email",
+     "section": "mail", "state": _state_mail,
+     "fields": ["mail.enabled", "mail.host", "mail.username", "mail.password",
+                "mail.senders", "mail.after_fetch"]},
     {"name": "video", "kicker": "Video", "title": "How a video clip plays",
      "section": "slideshow", "state": _state_video,
      "fields": ["slideshow.video_max_seconds", "slideshow.video_loop",
@@ -1055,7 +1120,7 @@ def schema(config, extra_options: dict[str, Any] | None = None) -> dict[str, Any
                 kind = "select"
             widget = DYNAMIC.get(dotted)
             if widget in ("transition", "separator", "geo-detail", "rotate",
-                          "sync-directions", "locales"):
+                          "sync-directions", "mail-security", "mail-after", "locales"):
                 kind = "select"
             elif widget in ("transitions", "fits", "caption-fields"):
                 kind = "pick"

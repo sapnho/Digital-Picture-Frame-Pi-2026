@@ -236,6 +236,39 @@ class SyncConfig:
 
 
 @dataclass
+class MailConfig:
+    """Photographs by mail: pictures sent to a mailbox end up on the frame.
+
+    See :mod:`picframe3.mail`.  Off until somebody fills in a mailbox and
+    says who may send to it.
+    """
+
+    #: Look into the mailbox every ``check_minutes``.
+    enabled: bool = False
+    #: The IMAP server: ``imap.gmail.com``, ``outlook.office365.com``,
+    #: ``imap.gmx.net``, ``imap.mail.me.com``.
+    host: str = ""
+    #: 993 for ``ssl``, 143 for ``starttls``.
+    port: int = 993
+    #: How the connection is encrypted.  There is no unencrypted choice.
+    security: str = "ssl"
+    username: str = ""
+    #: An app password for Gmail, Outlook and iCloud.  Stored in plain text.
+    password: str = ""
+    #: The folder in the mailbox to look in.
+    mailbox: str = "INBOX"
+    #: Who may send pictures: addresses, ``@domain`` for everybody there, or
+    #: ``*`` for anybody.  Empty takes nothing.
+    senders: list[str] = field(default_factory=list)
+    check_minutes: float = 15.0
+    #: Where the pictures go, inside the first picture folder.
+    save_to: str = "Mail"
+    #: ``keep`` leaves every mail in the mailbox; ``delete`` deletes a mail
+    #: once its pictures are on the frame.
+    after_fetch: str = "keep"
+
+
+@dataclass
 class GeoConfig:
     enabled: bool = False
     contact: str = ""                     # required by the Nominatim usage policy
@@ -449,6 +482,7 @@ class Config:
     viewer: ViewerConfig = field(default_factory=ViewerConfig)
     library: LibraryConfig = field(default_factory=LibraryConfig)
     sync: SyncConfig = field(default_factory=SyncConfig)
+    mail: MailConfig = field(default_factory=MailConfig)
     geo: GeoConfig = field(default_factory=GeoConfig)
     mqtt: MqttConfig = field(default_factory=MqttConfig)
     http: HttpConfig = field(default_factory=HttpConfig)
