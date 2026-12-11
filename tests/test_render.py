@@ -852,3 +852,42 @@ def test_edge_pan_shows_the_top_and_then_the_bottom_of_an_upright_photo(gl_backe
         tex.close()
     renderer.close()
     assert set(seen) == {("red", "blue"), ("blue", "red")}
+
+
+# Where the incoming picture shows a third of the way through, as the viewer
+# sees it (read_pixels is top row first).  Issue #25: wipe_right did the same
+# as wipe_left, wipe_down the same as wipe_up, and push_up moved downwards.
+_ENTERS_FROM = {
+    "wipe_left": "right", "wipe_right": "left", "wipe_up": "bottom",
+    "wipe_down": "top", "push_left": "right", "push_up": "bottom",
+}
+
+
+@needs_gl
+@pytest.mark.parametrize("name", sorted(_ENTERS_FROM))
+def test_directional_transitions_move_the_way_their_name_says(gl_backend, name):
+    import time
+
+    renderer = Renderer(gl_backend)
+    old = Texture.from_image(Image.new("RGB", (160, 90), (255, 0, 0)), srgb=True)
+    new = Texture.from_image(Image.new("RGB", (160, 90), (0, 0, 255)), srgb=True)
+    renderer.previous = Slide(old, owns_texture=False)
+    renderer.current = Slide(new, owns_texture=False)
+    renderer._active_transition = name
+    renderer._t_dur = 1.0
+    renderer._t0 = time.monotonic() - 0.4
+    renderer.draw()
+    px = gl_backend.read_pixels()
+
+    def is_new(y, x):
+        return px[y, x, 2] > 200 and px[y, x, 0] < 60
+
+    edges = {"left": (45, 2), "right": (45, 157), "top": (2, 80), "bottom": (87, 80)}
+    opposite = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+    side = _ENTERS_FROM[name]
+    assert is_new(*edges[side]), f"{name}: the new picture should come in from the {side}"
+    assert not is_new(*edges[opposite[side]]), f"{name}: the old picture should still show"
+    renderer.previous = renderer.current = None
+    renderer.close()
+    old.close()
+    new.close()

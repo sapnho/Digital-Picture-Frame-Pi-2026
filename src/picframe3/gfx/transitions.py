@@ -135,10 +135,13 @@ vec4 pf_transition(vec2 uv, float p) {
 }
 """)
 
+# Direction words name the way the edge moves as the viewer sees it, the same
+# as for push_*: wipe_left brings the new picture in from the right.  uv has
+# its origin at the bottom left of the screen (y grows upwards).
 register("wipe_left", """
 vec4 pf_transition(vec2 uv, float p) {
-    float edge = 1.0 - p * (1.0 + 0.08) ;
-    float t = smoothstep(edge, edge + 0.08, 1.0 - uv.x);
+    float edge = 1.0 - p * 1.08;
+    float t = smoothstep(edge, edge + 0.08, uv.x);
     return mix(pf_from(uv), pf_to(uv), t);
 }
 """)
@@ -162,7 +165,7 @@ vec4 pf_transition(vec2 uv, float p) {
 register("wipe_down", """
 vec4 pf_transition(vec2 uv, float p) {
     float edge = 1.0 - p * 1.08;
-    float t = smoothstep(edge, edge + 0.08, 1.0 - uv.y);
+    float t = smoothstep(edge, edge + 0.08, uv.y);
     return mix(pf_from(uv), pf_to(uv), t);
 }
 """)
@@ -178,8 +181,8 @@ vec4 pf_transition(vec2 uv, float p) {
 register("push_up", """
 vec4 pf_transition(vec2 uv, float p) {
     float e = pf_ease(p);
-    if (uv.y > 1.0 - e) return pf_to(vec2(uv.x, uv.y - (1.0 - e)));
-    return pf_from(vec2(uv.x, uv.y + e));
+    if (uv.y < e) return pf_to(vec2(uv.x, uv.y + (1.0 - e)));
+    return pf_from(vec2(uv.x, uv.y - e));
 }
 """)
 
