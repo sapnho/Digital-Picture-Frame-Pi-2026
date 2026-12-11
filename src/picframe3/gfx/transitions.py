@@ -178,11 +178,27 @@ vec4 pf_transition(vec2 uv, float p) {
 }
 """)
 
+register("push_right", """
+vec4 pf_transition(vec2 uv, float p) {
+    float e = pf_ease(p);
+    if (uv.x < e) return pf_to(vec2(uv.x + (1.0 - e), uv.y));
+    return pf_from(vec2(uv.x - e, uv.y));
+}
+""")
+
 register("push_up", """
 vec4 pf_transition(vec2 uv, float p) {
     float e = pf_ease(p);
     if (uv.y < e) return pf_to(vec2(uv.x, uv.y + (1.0 - e)));
     return pf_from(vec2(uv.x, uv.y - e));
+}
+""")
+
+register("push_down", """
+vec4 pf_transition(vec2 uv, float p) {
+    float e = pf_ease(p);
+    if (uv.y > 1.0 - e) return pf_to(vec2(uv.x, uv.y - (1.0 - e)));
+    return pf_from(vec2(uv.x, uv.y + e));
 }
 """)
 

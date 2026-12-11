@@ -856,10 +856,12 @@ def test_edge_pan_shows_the_top_and_then_the_bottom_of_an_upright_photo(gl_backe
 
 # Where the incoming picture shows a third of the way through, as the viewer
 # sees it (read_pixels is top row first).  Issue #25: wipe_right did the same
-# as wipe_left, wipe_down the same as wipe_up, and push_up moved downwards.
+# as wipe_left, wipe_down the same as wipe_up, and push_up moved downwards;
+# push_right and push_down were added to complete the push set.
 _ENTERS_FROM = {
     "wipe_left": "right", "wipe_right": "left", "wipe_up": "bottom",
-    "wipe_down": "top", "push_left": "right", "push_up": "bottom",
+    "wipe_down": "top", "push_left": "right", "push_right": "left",
+    "push_up": "bottom", "push_down": "top",
 }
 
 

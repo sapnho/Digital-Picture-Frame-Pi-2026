@@ -98,7 +98,7 @@ the Pi and nothing to rebuild when Mesa updates.
 
 ## What it does
 
-- Slideshow with **15 GPU transitions** (fade, dissolve, zoom, defocus, push,
+- Slideshow with **17 GPU transitions** (fade, dissolve, zoom, defocus, push,
   wipe, radial, pixelate, and pi3d's *burn* and *bump* recreated in linear light)
 - **Ken Burns** in two kinds: a slow zoom into the picture as it is laid out, or,
   as the old picframe did it, the whole photograph filling the screen and the
