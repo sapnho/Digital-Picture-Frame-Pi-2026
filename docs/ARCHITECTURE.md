@@ -75,6 +75,27 @@ cannot create a context on the Pi's `v3d` driver at all, since it needs desktop
 GL 3.3 and `v3d` offers 3.1 plus GLES 3.1), and it means nothing has to be
 compiled on the Pi or rebuilt when Mesa is updated.
 
+### Two screens: DRM leases
+
+On a Pi 5 both HDMI ports belong to one card, and only one process can be its
+master. With `display.second_screen` on, `picframe3 run` therefore starts as
+a small supervisor (`src/picframe3/screens.py`) instead of a frame: it takes
+the card, leases one connector and one CRTC to each of two ordinary picframe3
+processes with `drmModeCreateLease`, and starts them with the lease's fd
+(`PICFRAME3_DRM_LEASE_FD`). Each frame opens its lease where it would
+otherwise open the card, skips becoming master, and sees exactly one output.
+Nothing above `gfx/` knows there is a second screen.
+
+The supervisor keeps no copy of a lease, so a frame's port goes back to the
+card the moment that frame exits. It starts a frame again after a restart or
+a crash (on a fresh lease), leaves one that quit stopped, gives up on one that
+crashes ten times in five minutes without touching the other, and steps
+aside for an ordinary frame when screen 1 restarts with the second screen
+switched off. Screen 2 runs on `screen2.yaml`, which keeps its own index,
+trash and web port and leaves Syncthing, mail, the network watchdog, input,
+the motion sensor and the update check to screen 1 (`screens.enforce`,
+`screens.refusal`).
+
 ### Why not a Wayland client?
 
 It would work, and the backend interface has room for one. But it requires a
@@ -246,6 +267,9 @@ It does not, and largely cannot, cover:
   no HDMI hotplug, no v3d driver. llvmpipe compiles the same shaders and
   produces the same pixels, but says nothing about frame pacing, tearing, or
   what the Pi's GPU does with a 4K texture.
+- **Two screens.** The supervisor's decisions and the hand-over of a lease
+  to a real process are tested with a fake card; leasing a port and a frame
+  drawing on it were tested on a Pi 5 with two 4K monitors (issue #20).
 - **GStreamer video playback.** PyGObject comes from apt through
   `--system-site-packages`, which is an arrangement no CI job reproduces.
 - **MQTT against a real broker, and Home Assistant discovery.** The payloads

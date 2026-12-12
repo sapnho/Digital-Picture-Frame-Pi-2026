@@ -105,10 +105,15 @@ def create_backend(
     ``auto`` prefers a real KMS scanout and falls back to offscreen rendering,
     which is what happens in a container or over SSH without ``--device``.
     """
-    from . import backend_headless
+    from . import backend_headless, drm
 
     order: list[str]
-    if kind == "auto":
+    if kind == "auto" and drm.lease_fd_from_env() is not None:
+        # One of two screens (picframe3.screens): a frame that cannot draw
+        # on its lease must end and be started again, not carry on unseen
+        # with the port and the web page in its hands.
+        order = ["kms"]
+    elif kind == "auto":
         order = ["kms", "headless"]
     else:
         order = [kind]

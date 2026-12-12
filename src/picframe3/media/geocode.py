@@ -160,6 +160,7 @@ class Geocoder:
         precision: int = 4,
         min_interval: float = 1.2,
         endpoint: str = "https://nominatim.openstreetmap.org/reverse",
+        shared_slot: str | None = None,
     ):
         self.enabled = enabled and bool(contact)
         if enabled and not contact:
@@ -174,6 +175,10 @@ class Geocoder:
         self.precision = precision
         self.min_interval = min_interval
         self.endpoint = endpoint
+        #: A file that several frames on one Pi agree on the next free
+        #: request time through (two screens, picframe3.screens).  Nominatim's
+        #: limit is per machine, not per process.
+        self.shared_slot = shared_slot
         self._last_request = 0.0
         self._lock = threading.Lock()
         self._db = sqlite3.connect(cache_path, check_same_thread=False)
@@ -228,6 +233,10 @@ class Geocoder:
             self._last_request = time.monotonic() + max(0.0, wait)
         if wait > 0:
             time.sleep(wait)
+        if self.shared_slot:
+            shared = _claim_shared_slot(self.shared_slot, self.min_interval)
+            if shared > 0:
+                time.sleep(shared)
         params = urllib.parse.urlencode({
             "lat": f"{lat:.6f}", "lon": f"{lon:.6f}", "format": "jsonv2",
             "zoom": "18", "addressdetails": "1", "accept-language": self.language,
@@ -273,3 +282,38 @@ class Geocoder:
             self._db.close()
         except Exception:  # pragma: no cover
             pass
+
+
+def _claim_shared_slot(path: str, interval: float) -> float:
+    """Claim the next request slot among all frames on this Pi; seconds to wait.
+
+    The file holds the wall-clock time from which the next request may go,
+    and is only ever read and written under an exclusive lock.  Anything that
+    goes wrong with it costs the extra care, never the lookup.
+    """
+    import fcntl
+    import os
+
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a+", encoding="utf-8") as fh:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.seek(0)
+                try:
+                    next_free = float(fh.read().strip() or 0)
+                except ValueError:
+                    next_free = 0.0
+                now = time.time()
+                if next_free > now + 60:          # a clock that jumped back
+                    next_free = now
+                start = max(now, next_free)
+                fh.seek(0)
+                fh.truncate()
+                fh.write(f"{start + interval:.3f}")
+                fh.flush()
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return start - now
+    except OSError:
+        return 0.0

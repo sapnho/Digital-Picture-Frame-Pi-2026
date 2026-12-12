@@ -132,8 +132,17 @@ function render(next) {
   $("#live").classList.toggle("on", !!state.running);
   const d = state.display || {};
   $("#display-info").textContent = d.width
-    ? `${d.width}×${d.height} · ${d.refresh_hz}Hz · ${d.backend}`
+    ? `${d.screen ? `Screen ${d.screen} · ` : ""}${d.width}×${d.height} · ${d.refresh_hz}Hz · ${d.backend}`
     : "";
+  // Two screens on one Pi: each page links to the other one's.
+  const other = $("#other-screen");
+  if (d.screen && d.other_port) {
+    other.href = `${location.protocol}//${location.hostname}:${d.other_port}/`;
+    other.textContent = `Screen ${d.screen === 1 ? 2 : 1} →`;
+    other.hidden = false;
+  } else {
+    other.hidden = true;
+  }
 
   const cur = state.current || {};
   if (liveUrl) {

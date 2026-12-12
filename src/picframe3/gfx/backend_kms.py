@@ -64,7 +64,17 @@ class KmsBackend(Backend):
         height: int | None,
         mode: str = "",
     ) -> None:
-        self._drm = drm.DrmDevice(device)
+        lease = drm.lease_fd_from_env()
+        if lease is not None:
+            # One HDMI port of a two-screen frame (picframe3.screens): the
+            # lease holds exactly that port, so there is nothing to choose,
+            # and a connector named in the config would only be a way to
+            # fail -- the screens are dealt out by the process that owns the
+            # card.
+            self._drm = drm.DrmDevice(lease_fd=lease)
+            connector = None
+        else:
+            self._drm = drm.DrmDevice(device)
         self._drm.become_master()
         self.output = self._drm.find_output(connector, mode)
         self._vsync = vsync

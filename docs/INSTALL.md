@@ -361,6 +361,56 @@ frame does the turn itself. If you added a `video=…,rotate=90` line to
 On a tall screen two portrait photos are not paired side by side, whatever
 `slideshow.portrait_pairs` says.
 
+### Two screens on one Pi
+
+A Raspberry Pi 5 can drive a monitor on each of its two HDMI ports, each with
+a slideshow of its own. Plug in both monitors, then switch it on in the web
+interface under **Settings → Screen → Second screen with its own slideshow**,
+or in the config:
+
+```yaml
+display:
+  second_screen: true
+```
+
+Restart the frame. The second monitor then gets a frame of its own:
+
+- **Its own settings page**, one port up from the first: normally
+  `http://frame.local:9001/`. Each page shows which screen it belongs to
+  and links to the other one.
+- **Its own settings**, in `~/.config/picframe3/screen2.yaml`. The first
+  time, they are a copy of the first screen's, so both start with the same
+  pictures, timing and look. Change the picture folder on the second page to
+  show other pictures there.
+- **Its own index and trash**, in `~/.local/share/picframe3/screen2`. A
+  picture removed on one screen goes to that screen's Removed tab.
+
+Some things only one frame on the Pi should do, and they stay with the first
+screen: Syncthing, pictures by mail, the network watchdog, the keyboard, touch
+and GPIO buttons, the motion sensor and the daily update check. The second
+page leaves them out. Home Assistant can see the second screen as a device of
+its own once MQTT is switched on on its page.
+
+The first screen is the monitor on HDMI 0 (`HDMI-A-1`, the port next to the
+power socket), the second the one on HDMI 1. To swap them, set
+`display.connector` to `HDMI-A-2` on the first page (**All settings →
+Display**). Each screen keeps its port: if a
+television is in standby when the frame starts, its screen waits for it
+rather than taking the other monitor.
+
+Both screens are one service. The Restart button restarts just the screen
+whose page it is on. Updating from either page updates and restarts both,
+and Shut down on either page switches the Pi off.
+
+Videos on the second screen play without sound, because both screens would
+use the same sound output.
+
+Use a Pi 5 with 4 GB or more. Two slideshows on two 4K monitors were tested
+on a Pi 5 with 8 GB: smooth, using little of the processor. Video on both
+screens at the same time is more than a Pi should be asked for; showing
+photographs only on the second screen (**Library → Include videos** off on
+its page) keeps it easy.
+
 ### Home Assistant
 
 Answer yes at step 5, or set `mqtt.enabled`, `mqtt.host` and credentials. The

@@ -111,7 +111,11 @@ def cached_copy(path: str, source_size: tuple[int, int], target: tuple[int, int]
 
     _log.info("%s is %d×%d; making a %d×%d copy once so it can be shown",
               path, source_size[0], source_size[1], target[0], target[1])
-    partial = copy.with_suffix(".part")
+    # Named for this process: with two screens (picframe3.screens) two frames
+    # can make the same copy at the same moment, and they must not write
+    # into one half-finished file.  Whichever finishes last renames last,
+    # and both copies are whole.
+    partial = folder / f"{name}.{os.getpid()}.part"
     command = [sys.executable, "-m", __name__, path, str(partial),
                str(target[0]), str(target[1]), str(needed)]
     try:

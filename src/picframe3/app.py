@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from . import __version__, uischema
+from . import __version__, screens, uischema
 from . import settings as settings_module
 from .config import Config, set_time_locale
 from .control.power import BacklightControl, PowerSchedule
@@ -252,6 +252,7 @@ class PicFrame:
                 key_order=geocode_module.key_order_for(cfg.geo.detail, cfg.geo.key_order),
                 suppress=cfg.geo.suppress,
                 language=cfg.geo.language,
+                shared_slot=screens.geocode_slot(),
             )
         self.scanner = Scanner(
             self.library,
@@ -295,7 +296,12 @@ class PicFrame:
         # For the Update button's helper, which waits for exactly this before
         # it calls an update a success (and puts the old version back if it
         # never comes).
-        mark_running(__version__)
+        if screens.screen_number():
+            # One of two screens: the supervisor says it for both, once both
+            # are up (screens.Supervisor._maybe_announce).
+            mark_running(__version__, name=screens.ready_name(screens.screen_number()))
+        else:
+            mark_running(__version__)
 
     def _prepare_options(self) -> PrepareOptions:
         v = self.config.viewer
@@ -1170,7 +1176,8 @@ class PicFrame:
             return
         if key in uischema.SECRETS and value == uischema.REDACTED:
             return          # a masked secret read back and written unchanged
-        problem = uischema.check_path_setting(key, value, self.config)
+        problem = (uischema.check_path_setting(key, value, self.config)
+                   or screens.refusal(key))
         if problem:
             # The last line of defence, whichever surface the value came from.
             _log.warning("refusing %s: %s", key, problem)
@@ -1207,6 +1214,12 @@ class PicFrame:
         except Exception as exc:
             _log.error("cannot reload config: %s", exc)
             return
+        if screens.screen_number() == 2:
+            main_path = os.environ.get(screens.MAIN_CONFIG_ENV, "")
+            try:
+                screens.enforce(fresh, Config.load(main_path or None))
+            except Exception:
+                screens.enforce(fresh, Config())
         before = self.config.as_dict()
         file_order = fresh.slideshow.order
         if self.playlist and file_order == self._file_order:
@@ -1920,6 +1933,10 @@ class PicFrame:
                 "height": self.backend.height if self.backend else 0,
                 "rotate": int(getattr(self.renderer, "rotate", 0) or 0),
                 "refresh_hz": round(self.backend.info.refresh_hz, 2) if self.backend else 0,
+                # One of two screens on this Pi (picframe3.screens): which
+                # one, and where the other one's page is.
+                "screen": screens.screen_number(),
+                "other_port": screens.other_port(self.config),
             },
             health=self.health.snapshot(),
             network=self.network.snapshot(),

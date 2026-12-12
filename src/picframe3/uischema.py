@@ -20,6 +20,8 @@ from collections.abc import Sequence
 from dataclasses import MISSING, fields, is_dataclass
 from typing import Any, get_args, get_origin
 
+from . import screens
+
 # --------------------------------------------------------------------------
 # What each section is for
 # --------------------------------------------------------------------------
@@ -87,6 +89,7 @@ NOTES = {
     "display.rotate": "How the monitor hangs. `90` for a monitor turned clockwise (its top edge now on the right), `270` turned anticlockwise, `180` upside down. Picture, captions and clock are laid out upright for the turned screen; no kernel setting is needed. Takes effect on restart. If the picture comes out upside down, use the other quarter turn.",
     "display.device": "`/dev/dri/card1`. Empty takes the first card with a connected output.",
     "display.connector": "`HDMI-A-1`, `HDMI-A-2`, `DSI-1`… Empty takes the first connected output.",
+    "display.second_screen": "A second monitor on the other HDMI port, with a slideshow of its own (Raspberry Pi 5, 4 GB or more). This screen is the monitor on `HDMI-A-1` (or the connector named above), the second the one on the other port. It gets its own settings page one port up, normally 9001, where its pictures, timing, framing and sleep times are set; it starts with a copy of this screen's settings. Syncthing, mail, buttons and the motion sensor stay with this screen. Takes effect on restart.",
     "display.mode": "`3840x2160@30`, `1920x1080`. Empty takes the mode the screen says it prefers, which is almost always right — name one when it is not: a 4K television asks for 2160p60, which a Pi 4 cannot drive without `hdmi_enable_4kp60` in `config.txt`. `picframe3 doctor` lists what this screen offers.",
     "display.vsync": "Page-flip on the vertical blank. Turning it off tears; it exists for debugging.",
     "display.fps_limit": "Only applies while something is animating; a still picture draws no frames.",
@@ -271,6 +274,7 @@ LABELS = {
     "max_decode_megapixels": "Largest picture to open (MP)",
     "shrink_oversized": "Shrink a too-large picture instead of skipping it",
     "display.mode": "Screen mode",
+    "display.second_screen": "Second screen with its own slideshow",
     "transition_choices": "Transitions “random” may use",
     "fit_choices": "What “auto” may do with a mismatched picture",
     "fit_close": "What “auto” does with a nearly matching picture",
@@ -961,8 +965,11 @@ def _state_screen(c) -> str:
     backend = {"auto": "automatic backend", "kms": "kms backend",
                "headless": "no screen — headless"}.get(d.backend, d.backend)
     mode = d.mode.strip() if d.mode else ""
+    second = None
+    if getattr(d, "second_screen", False) and screens.screen_number() != 2:
+        second = f"second screen on, its page on port {screens.second_port(c)}"
     return " · ".join(filter(None, [
-        mode or None, turn, f"brightness {_ratio(d.brightness)}", backend,
+        mode or None, turn, f"brightness {_ratio(d.brightness)}", backend, second,
     ]))
 
 
@@ -1070,7 +1077,7 @@ JOBS = [
     {"name": "screen", "kicker": "Screen", "title": "The panel itself",
      "section": "display", "state": _state_screen,
      "fields": ["display.mode", "display.backend", "display.rotate",
-                "display.brightness"]},
+                "display.brightness", "display.second_screen"]},
     {"name": "places", "kicker": "Places", "title": "Naming where a photo was taken",
      "section": "geo", "state": _state_places,
      "fields": ["geo.enabled", "geo.contact", "geo.language", "geo.detail",
@@ -1094,14 +1101,22 @@ def jobs(config) -> list[dict[str, Any]]:
     page and another in the docs.
     """
     out = []
+    second = screens.screen_number() == 2
     for job in JOBS:
+        fields_ = list(job["fields"])
+        if second:
+            # Screen 2 of two leaves these to screen 1 (picframe3.screens),
+            # so its page does not offer them.
+            fields_ = [f for f in fields_ if not screens.screen_one_only(f)]
+            if not fields_ or job["section"] in screens.SCREEN_ONE_SECTIONS:
+                continue
         try:
             state = job["state"](config)
         except Exception:                      # a summary must never break the page
             state = ""
         out.append({"name": job["name"], "kicker": job["kicker"],
                     "title": job["title"], "section": job["section"],
-                    "fields": list(job["fields"]), "state": state})
+                    "fields": fields_, "state": state})
     return out
 
 
@@ -1111,14 +1126,19 @@ def schema(config, extra_options: dict[str, Any] | None = None) -> dict[str, Any
     import typing
 
     sections = []
+    second = screens.screen_number() == 2
     for section in fields(type(config)):
         obj = getattr(config, section.name)
         if not is_dataclass(obj):
+            continue
+        if second and section.name in screens.SCREEN_ONE_SECTIONS:
             continue
         hints = typing.get_type_hints(type(obj))
         entries = []
         for f in fields(obj):
             dotted = f"{section.name}.{f.name}"
+            if second and dotted in screens.SCREEN_ONE_KEYS:
+                continue
             kind, nullable = _type_of(hints.get(f.name, f.type))
             if dotted in CHOICES:
                 kind = "select"

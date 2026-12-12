@@ -38,6 +38,11 @@ class DisplayConfig:
     backend: str = "auto"                 # auto | kms | headless
     device: str | None = None          # /dev/dri/card1; None = autodetect
     connector: str | None = None       # HDMI-A-1; None = first connected
+    #: A second monitor on the other HDMI port, with a slideshow of its own
+    #: (Raspberry Pi 5).  It gets its own settings and web page, one port up
+    #: from this one, from ``screen2.yaml`` beside this file, which is made
+    #: from these settings the first time.  See :mod:`picframe3.screens`.
+    second_screen: bool = False
     #: Which mode to set, as ``1920x1080`` or ``3840x2160@30``.  Empty takes
     #: the connector's preferred mode, which is the right answer for almost
     #: every panel.  It is not the right answer when the preferred mode is one

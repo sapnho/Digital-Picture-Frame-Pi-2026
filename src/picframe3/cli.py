@@ -46,6 +46,11 @@ def setup_logging(level: str = "INFO", file: str = "", journald: bool = True) ->
         fmt = "%(name)s: %(message)s"
     else:
         fmt = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+    from .screens import screen_number
+
+    if screen_number():
+        # Two screens write into one journal; each line says whose it is.
+        fmt = f"[screen {screen_number()}] {fmt}"
     stream = logging.StreamHandler(sys.stderr)
     stream.setFormatter(logging.Formatter(fmt, datefmt="%H:%M:%S"))
     root.addHandler(stream)
@@ -80,9 +85,31 @@ def cmd_run(args) -> int:
         config.http.enabled = False
     if args.interval:
         config.slideshow.interval = args.interval
+    from . import screens
+
+    kept_clear: list[str] = []
+    if screens.screen_number() == 2:
+        kept_clear = _keep_clear_of_screen_one(config)
+    supervising = config.display.second_screen and not screens.screen_number()
+    # The supervisor logs to the journal only: screen 1 writes logging.file,
+    # and two processes rotating one file lose lines.
     setup_logging(args.log_level or config.logging.level,
-                  config.logging.file, config.logging.journald)
+                  "" if supervising else config.logging.file, config.logging.journald)
     _log.info("picframe3 %s starting", __version__)
+    if kept_clear:
+        _log.info("screen 2 leaves to screen 1: %s", ", ".join(kept_clear))
+
+    if supervising:
+        try:
+            code = screens.supervise(config, args)
+        except screens.SingleScreen as exc:
+            setup_logging(args.log_level or config.logging.level,
+                          config.logging.file, config.logging.journald)
+            _log.warning("two screens are switched on, but %s; showing one screen", exc)
+        else:
+            if code == screens.RESTART and not PicFrame.under_systemd():
+                return _exec_again()
+            return code
 
     frame = PicFrame(config)
 
@@ -121,6 +148,22 @@ def cmd_run(args) -> int:
                   QUIT_EXIT_CODE)
         return QUIT_EXIT_CODE
     return code
+
+
+def _keep_clear_of_screen_one(config: Config) -> list[str]:
+    """Screen 2 of two: nothing that screen 1 already does, nothing it uses.
+
+    Before logging is set up, because ``logging.file`` is one of the things
+    kept apart; the caller says what was changed once it can.
+    """
+    from . import screens
+
+    main_path = os.environ.get(screens.MAIN_CONFIG_ENV, "")
+    try:
+        main = Config.load(main_path or None)
+    except Exception:
+        main = Config()
+    return screens.enforce(config, main)
 
 
 def _power_off() -> int:
@@ -173,9 +216,19 @@ def _restart(frame) -> int:
     with the arguments it was given.  This happens after the event loop has
     finished and ``shutdown()`` has run, so nothing is still holding the card.
     """
+    from .screens import screen_number
+
+    if screen_number():
+        _log.info("exiting for restart; screen %d is started again", screen_number())
+        return 0
     if frame.under_systemd():
         _log.info("exiting for restart; systemd will start picframe3 again")
         return 0
+    return _exec_again()
+
+
+def _exec_again() -> int:
+    """Start this command again in place, for a frame started by hand."""
     executable = sys.argv[0]
     _log.info("restarting: %s %s", executable, " ".join(sys.argv[1:]))
     try:
@@ -410,6 +463,19 @@ def cmd_doctor(args) -> int:
         else:
             ok &= check("DRM display", False, "no connected outputs",
                         "check the HDMI cable, or run with --backend headless to test")
+        if config.display.second_screen:
+            from . import screens
+
+            where = (f"settings in {screens.second_config_path(config)}, "
+                     f"page on port {screens.second_port(config)}")
+            if len(outputs) >= 2:
+                check("second screen", True, where)
+            else:
+                # Not a failure: screen 2 waits for its monitor and starts
+                # when one is plugged in or switched on.
+                check("second screen", True,
+                      f"switched on, but only {len(outputs)} monitor connected; "
+                      f"screen 2 starts when the second one is ({where})")
     except Exception as exc:
         ok &= check("DRM display", False, str(exc),
                     "install libdrm2 and add this user to the 'video' group")

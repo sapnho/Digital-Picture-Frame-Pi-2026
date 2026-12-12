@@ -251,6 +251,38 @@ _drm_get_cap = getattr(lib, "drmGetCap", None)
 if _drm_get_cap is not None:
     _drm_get_cap.restype = ctypes.c_int
     _drm_get_cap.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
+# A lease hands some of a card's objects -- here one connector and its CRTC --
+# to another process, which then sees them as a card of its own.  That is how
+# two frames share one display card (picframe3.screens).  Part of libdrm since
+# 2.4.92, so always there on a current Raspberry Pi OS; looked up rather than
+# assumed all the same, so an old libdrm costs the second screen, not the frame.
+_create_lease = getattr(lib, "drmModeCreateLease", None)
+if _create_lease is not None:
+    _create_lease.restype = ctypes.c_int
+    _create_lease.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_uint32), ctypes.c_int,
+                              ctypes.c_int, ctypes.POINTER(ctypes.c_uint32)]
+
+
+#: Set by the process that owns the card (picframe3.screens) on each frame it
+#: starts: the number of the lease fd that frame was handed.
+LEASE_FD_ENV = "PICFRAME3_DRM_LEASE_FD"
+
+
+def lease_fd_from_env() -> int | None:
+    """The lease this process was started with, if it was started with one."""
+    raw = os.environ.get(LEASE_FD_ENV, "").strip()
+    if not raw:
+        return None
+    try:
+        fd = int(raw)
+        os.fstat(fd)
+        # Handed over open across exec; nothing this frame starts in turn
+        # (a decoder, a helper) may keep the port after the frame has gone.
+        os.set_inheritable(fd, False)
+    except (ValueError, OSError):
+        _log.warning("%s=%r is not an open file; ignoring it", LEASE_FD_ENV, raw)
+        return None
+    return fd
 
 
 # --------------------------------------------------------------------------
@@ -322,14 +354,26 @@ class DrmDevice:
     #: would hang the whole application on a wedged GPU, so the wait is bounded.
     flip_deadline = 3.0
 
-    def __init__(self, path: str | None = None):
-        self.path = path or self._autodetect()
-        try:
-            self.fd = os.open(self.path, os.O_RDWR | os.O_CLOEXEC)
-        except PermissionError as exc:
-            raise PermissionError(
-                f"cannot open {self.path}: add the user to the 'video' and 'render' groups"
-            ) from exc
+    def __init__(self, path: str | None = None, *, lease_fd: int | None = None):
+        #: True when this device is a lease (see ``create_lease``): one HDMI
+        #: port handed over by the process that owns the card.  A lease is
+        #: master of what it holds from the start, so there is no master to
+        #: take or give back, and the card itself is never opened.
+        self.is_lease = lease_fd is not None
+        if lease_fd is not None:
+            # A copy, so closing this device never ends the lease: the
+            # number the frame was handed stays open for the life of the
+            # process, and only its exit hands the port back.
+            self.path = f"DRM lease (fd {lease_fd})"
+            self.fd = os.dup(lease_fd)
+        else:
+            self.path = path or self._autodetect()
+            try:
+                self.fd = os.open(self.path, os.O_RDWR | os.O_CLOEXEC)
+            except PermissionError as exc:
+                raise PermissionError(
+                    f"cannot open {self.path}: add the user to the 'video' and 'render' groups"
+                ) from exc
         self._saved_crtc: Crtc | None = None
         self._dpms_prop: int | None = None
         self._dpms_connector: int | None = None
@@ -522,6 +566,8 @@ class DrmDevice:
 
     # -- master ------------------------------------------------------------
     def become_master(self) -> None:
+        if self.is_lease:
+            return
         if lib.drmIsMaster(self.fd):
             return
         if lib.drmSetMaster(self.fd) != 0:
@@ -531,7 +577,26 @@ class DrmDevice:
             )
 
     def drop_master(self) -> None:
+        if self.is_lease:
+            return
         lib.drmDropMaster(self.fd)
+
+    def create_lease(self, objects: list[int]) -> int:
+        """Lease these objects (a connector and a CRTC) out; the lease's fd.
+
+        Needs DRM master on this device.  The lease lasts until every copy of
+        the returned fd is closed -- normally when the process it was handed
+        to exits -- and the objects then come back to this device by
+        themselves.
+        """
+        if _create_lease is None:
+            raise OSError("this libdrm cannot lease outputs (drmModeCreateLease is missing)")
+        ids = (ctypes.c_uint32 * len(objects))(*objects)
+        lessee = ctypes.c_uint32(0)
+        fd = _create_lease(self.fd, ids, len(objects), os.O_CLOEXEC, ctypes.byref(lessee))
+        if fd < 0:
+            raise OSError(-fd, f"the kernel refused the lease: {os.strerror(-fd)}")
+        return fd
 
     # -- modeset / flip ----------------------------------------------------
     def add_framebuffer(self, width: int, height: int, fourcc: int,

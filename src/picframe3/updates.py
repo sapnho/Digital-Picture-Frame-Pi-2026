@@ -178,7 +178,7 @@ def read_log_tail(lines: int = 40, path: str | None = None) -> str:
 
 
 def mark_running(version: str = __version__, pid: int | None = None,
-                 directory: str | None = None) -> None:
+                 directory: str | None = None, name: str | None = None) -> None:
     """Say "this version is up and running" for the helper to find.
 
     Written once the frame has its screen and its playlist.  The helper
@@ -189,13 +189,24 @@ def mark_running(version: str = __version__, pid: int | None = None,
     directory = directory or state_dir()
     try:
         os.makedirs(directory, exist_ok=True)
-        target = os.path.join(directory, READY_FILE)
+        target = os.path.join(directory, name or READY_FILE)
         tmp = target + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(f"{version} {pid or os.getpid()}\n")
         os.replace(tmp, target)
     except OSError:
         _log.debug("could not write the running marker", exc_info=True)
+
+
+def is_running(version: str, pid: int, directory: str | None = None,
+               name: str | None = None) -> bool:
+    """Whether the marker says exactly this version in exactly this process."""
+    path = os.path.join(directory or state_dir(), name or READY_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read().split() == [version, str(pid)]
+    except OSError:
+        return False
 
 
 def job_view(status: dict[str, Any], current: str,
