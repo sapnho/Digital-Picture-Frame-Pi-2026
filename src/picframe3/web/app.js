@@ -1478,8 +1478,9 @@ function fieldControl(f) {
       break;
     case "datalist": {
       // A real dropdown of what is actually in the library, but still a text
-      // box: the setting matches any part of a path, so typing "2024" to catch
-      // every folder from that year has to keep working.
+      // box: a folder's name means that folder, and any other text matches any
+      // part of a path, so typing "2024" to catch every folder from that year
+      // has to keep working.
       const id = `list-${f.key.replace(/\W/g, "-")}`;
       const opts = optionList(f.options);
       control = `<input type="text" list="${id}" data-key="${escapeHtml(f.key)}" ` +

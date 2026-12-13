@@ -751,12 +751,12 @@ class McpEndpoint:
             except (TypeError, ValueError):
                 raise ToolError("ids are whole numbers from search_library") from None
             if folder:
-                from ..library.db import like_escape
-
+                clause, folder_params = await _in_thread(
+                    app.library.folder_clause, folder, "folder")
                 rows = await _in_thread(
                     app.library.query,
-                    "SELECT * FROM files WHERE hidden=0 AND folder LIKE ? ESCAPE '\\'",
-                    (f"%{like_escape(folder.rstrip('/'))}%",))
+                    f"SELECT * FROM files WHERE hidden=0 AND {clause or '1'}",
+                    tuple(folder_params))
                 file_ids += [r.id for r in rows]
             count = await _in_thread(app.ai_tags.retag, file_ids)
             refresh_selection()

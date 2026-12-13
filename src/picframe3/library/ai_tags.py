@@ -226,8 +226,10 @@ class AiTags:
     def untagged_count(self, folder: str = "") -> int:
         sql, params = f"SELECT COUNT(*) {_UNTAGGED}", []
         if folder:
-            sql += " AND f.folder LIKE ? ESCAPE '\\'"
-            params.append(f"%{like_escape(folder.rstrip('/'))}%")
+            clause, folder_params = self.library.folder_clause(folder)
+            if clause:
+                sql += f" AND {clause}"
+                params.extend(folder_params)
         return int(self.library.connect().execute(sql, params).fetchone()[0])
 
     def status(self, languages: list[str], vocabulary_limit: int = 400) -> dict[str, Any]:
@@ -330,8 +332,10 @@ class AiTags:
         sql = f"SELECT f.* {_UNTAGGED}"
         params: list[Any] = []
         if folder:
-            sql += " AND f.folder LIKE ? ESCAPE '\\'"
-            params.append(f"%{like_escape(folder.rstrip('/'))}%")
+            clause, folder_params = self.library.folder_clause(folder)
+            if clause:
+                sql += f" AND {clause}"
+                params.extend(folder_params)
         sql += " ORDER BY COALESCE(f.taken_at, f.mtime) DESC, f.id LIMIT 50 OFFSET ?"
         while len(cells) < size and examined < size * 10:
             rows = conn.execute(sql, (*params, len(cells) + passed_over)).fetchall()

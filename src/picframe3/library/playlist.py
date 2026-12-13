@@ -465,8 +465,10 @@ class Playlist:
             clauses.append("f.path NOT LIKE ? ESCAPE '\\'")
             params.append(like_escape(folder.rstrip("/") + "/") + "%")
         if f.subfolder:
-            clauses.append("f.folder LIKE ? ESCAPE '\\'")
-            params.append(f"%{like_escape(f.subfolder.rstrip('/'))}%")
+            clause, folder_params = self.library.folder_clause(f.subfolder)
+            if clause:
+                clauses.append(clause)
+                params.extend(folder_params)
         if not f.include_videos:
             clauses.append("f.is_video = 0")
         if not f.include_images:

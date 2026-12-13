@@ -269,8 +269,9 @@ library:
   # trash: that deletes the files and keeps the lines about them. (restart)
   # (advanced)
   deleted_folder: ~/.local/share/picframe3/deleted
-  # Show only pictures whose path contains this. Pick one of your folders,
-  # or type any part of a path. Empty shows everything.
+  # Show only the pictures in this folder and the folders inside it. Pick
+  # one of your folders, or type part of a name to catch every folder that
+  # contains it. Empty shows everything.
   subfolder: ''
   # How much of the index one scan may drop, as a fraction. A picture folder
   # on a stick or a share is briefly absent now and then, and every file

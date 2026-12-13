@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 from ..config import HttpConfig
 from ..events import Action, Command
 from ..install import install_hint
-from ..library.db import like_escape
+from ..library.db import folder_matches, like_escape
 
 _log = logging.getLogger(__name__)
 
@@ -1348,15 +1348,16 @@ class HttpServer:
     def _folder_counts(self) -> list[tuple[str, int]]:
         """The folder dropdown's options: short names, with a count each.
 
-        Counted the way the filter chooses, by the name anywhere in the path,
-        so the number is what the frame then shows: a folder's count includes
-        the folders below it (3.22.0).
+        Counted the way the filter chooses, by whole folder names, so the
+        number is what the frame then shows: a folder's count includes the
+        folders below it (3.22.0), and not a folder elsewhere whose name merely
+        contains it (3.29.1).
         """
         counts: dict[str, int] = {}
         wanted = set(self.app.folder_choices())
         for path, count in self.app.library.folders():
             for name in wanted:
-                if name in path:
+                if folder_matches(name, path):
                     counts[name] = counts.get(name, 0) + count
         return sorted(counts.items())
 

@@ -191,6 +191,33 @@ def like_escape(text: str) -> str:
             .replace("%", "\\%").replace("_", "\\_"))
 
 
+def folder_name_pattern(text: str) -> str:
+    """A LIKE pattern for ``text`` as whole folder names, anywhere in a path.
+
+    Matched against ``'/' || folder || '/'``, so ``Trail`` finds
+    ``.../Trail`` and everything below it but not ``.../rail_trail``, and
+    ``South_Africa/South_Africa_2004`` finds that pair of folders wherever
+    they sit.  See :meth:`Library.folder_clause`.
+    """
+    name = str(text or "").strip().strip("/")
+    return f"%/{like_escape(name)}/%"
+
+
+def ascii_lower(text: str) -> str:
+    """Lower case the way SQLite's LIKE folds it: A-Z only."""
+    return str(text).translate(_ASCII_LOWER)
+
+
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def folder_matches(text: str, folder: str) -> bool:
+    """Whether ``folder`` is ``text`` or lies below it, by whole folder names,
+    as :func:`folder_name_pattern` decides it in SQL."""
+    name = ascii_lower(str(text or "").strip().strip("/"))
+    return bool(name) and f"/{name}/" in f"/{ascii_lower(folder)}/"
+
+
 def fts_query(text: str) -> str:
     """An FTS5 MATCH expression for whatever somebody typed into a search box.
 
@@ -885,6 +912,28 @@ class Library:
         return self.connect().execute(
             f"SELECT COUNT(*) AS n FROM files WHERE {where}", params
         ).fetchone()["n"]
+
+    def folder_clause(self, text: str, column: str = "f.folder") -> tuple[str, list[Any]]:
+        """The SQL that keeps a folder filter to the pictures it means.
+
+        When ``text`` is the name of one of the folders (``Trail``, or
+        ``South_Africa/South_Africa_2004``), it means that folder and the
+        folders inside it, and nothing else: a folder called ``rail_trail``
+        somewhere else has nothing to do with it (Peter Dewdney's mail,
+        13 Dec 2026).  Any other text is looked for anywhere in the path, as
+        before, so typing ``2004`` still catches every folder with 2004 in
+        its name.  Capital letters make no difference either way.
+        """
+        name = str(text or "").strip().strip("/")
+        if not name:
+            return "", []
+        pattern = folder_name_pattern(name)
+        found = self.connect().execute(
+            "SELECT 1 FROM files WHERE ('/' || folder || '/') LIKE ? ESCAPE '\\' LIMIT 1",
+            (pattern,)).fetchone()
+        if found:
+            return f"('/' || {column} || '/') LIKE ? ESCAPE '\\'", [pattern]
+        return f"{column} LIKE ? ESCAPE '\\'", [f"%{like_escape(name)}%"]
 
     def folders(self) -> list[tuple[str, int]]:
         return [

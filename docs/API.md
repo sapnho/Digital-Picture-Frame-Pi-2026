@@ -205,7 +205,7 @@ the lot.
 
 | key | |
 |---|---|
-| `folder` | any part of a path; `""` for all of them |
+| `folder` | a folder (its name, or its path below the picture folders): that folder and the folders inside it; any other text matches any part of a path; `""` for all of them |
 | `tags` | `"holiday, france"` or `["holiday", "france"]` |
 | `tags_match_all` | `false` (any of them, the default) or `true` (all of them) |
 | `location` | any part of a place name — `France` catches every town in it |

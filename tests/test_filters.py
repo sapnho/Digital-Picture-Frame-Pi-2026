@@ -402,9 +402,8 @@ def test_a_folder_above_counts_everything_below_it(nested):
     counts = {f["name"]: f["count"] for f in client.get("/api/filters").json()["folders"]}
     assert counts["South_Africa/South_Africa_2004"] == 5
     assert counts["South_Africa/South_Africa_2004/Cape_Town"] == 3
-    # The filter matches the name anywhere in the path, on purpose (typing
-    # "2024" catches every folder from that year), so the count says so too.
-    assert counts["South_Africa"] == 6
+    # A folder means that folder, not South_Africa_old next to it (3.29.1).
+    assert counts["South_Africa"] == 5
 
 
 def test_choosing_a_folder_above_shows_the_whole_trip(nested):
@@ -445,3 +444,64 @@ def test_the_library_grid_offers_and_opens_a_folder_above(nested, photo_dir):
     rows = client.get("/api/library/photos",
                       params={"folder": trip, "q": "p0", "limit": 100}).json()
     assert {r["folder"].rsplit("/", 1)[-1] for r in rows} == {"Cango_caves", "Cape_Town"}
+
+
+# -- a folder's name means that folder (Peter Dewdney's mail, 13 Dec 2026) ----
+
+@pytest.fixture
+def trails(frame, photo_dir):
+    """A top-level folder Trail, and a rail_trail in Australia whose name
+    merely contains it."""
+    from PIL import Image
+
+    for folder, n in (("Trail", 2), ("Trail/2019", 1),
+                      ("Australia/rail_trail", 3), ("Australia/Perth", 1)):
+        (photo_dir / folder).mkdir(parents=True)
+        for i in range(n):
+            Image.new("RGB", (1600, 1000), (30 * i, 90, 160)).save(
+                photo_dir / folder / f"p{i}.jpg")
+    frame.scanner.scan()
+    return frame
+
+
+def _folders_shown(frame):
+    marks = ",".join("?" * len(frame.playlist._ids))
+    rows = frame.library.query(f"SELECT * FROM files WHERE id IN ({marks})",
+                               frame.playlist._ids)
+    return {os.path.relpath(r.folder, frame.picture_roots()[0]) for r in rows}
+
+
+def test_choosing_a_folder_leaves_out_folders_whose_name_contains_it(trails):
+    trails.set_filters({"folder": "Trail"})
+    assert trails.playlist.size == 3
+    assert _folders_shown(trails) == {"Trail", "Trail/2019"}
+
+
+def test_a_folder_is_found_whatever_its_capitals(trails):
+    trails.set_filters({"folder": "trail"})
+    assert _folders_shown(trails) == {"Trail", "Trail/2019"}
+
+
+def test_a_folder_path_below_the_picture_folder_works_too(trails):
+    trails.set_filters({"folder": "Australia/rail_trail"})
+    assert _folders_shown(trails) == {"Australia/rail_trail"}
+
+
+def test_text_that_is_no_folder_still_matches_any_part_of_a_path(trails):
+    """Typing part of a name keeps working: "rail" is nobody's folder."""
+    trails.set_filters({"folder": "rail"})
+    assert _folders_shown(trails) == {"Trail", "Trail/2019", "Australia/rail_trail"}
+
+
+def test_the_dropdown_count_is_what_the_frame_shows(trails):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from picframe3.control.http import HttpServer
+
+    client = TestClient(HttpServer(trails, trails.config.http).api)
+    counts = {f["name"]: f["count"] for f in client.get("/api/filters").json()["folders"]}
+    assert counts["Trail"] == 3
+    for name in ("Trail", "Australia", "Australia/rail_trail"):
+        trails.set_filters({"folder": name})
+        assert trails.playlist.size == counts[name], name

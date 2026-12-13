@@ -1125,8 +1125,9 @@ class PicFrame:
         """The folders a dropdown may offer, relative to the picture roots.
 
         Relative, because ``/home/pi/Pictures/2024/Italy`` is unreadable in a
-        Home Assistant select and matches exactly the same pictures as
-        ``2024/Italy`` -- the filter looks for the text anywhere in the path.
+        Home Assistant select and matches the same pictures as ``2024/Italy``
+        -- the filter looks for those whole folder names anywhere in the path
+        (``Library.folder_clause``).
 
         The folders above them are offered too, although they hold no picture
         of their own: ``South_Africa/South_Africa_2004`` shows the whole trip

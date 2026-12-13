@@ -237,8 +237,12 @@ folders above them as well. With `South_Africa/South_Africa_2004/Cango_caves`,
 choosing `South_Africa_2004` shows every picture of the trip, from all the
 folders inside it, and the number beside it counts them all. The same goes for
 the **Folder** list in the filter panel, which decides what the frame shows.
-The **Show only pictures whose path contains this** setting takes any part of
-a path you type, so `2004` there shows every folder with 2004 in its name.
+Choosing a folder shows that folder and the folders inside it, and nothing
+else: `Trail` does not bring in a folder called `rail_trail` somewhere else.
+In the **Show only the pictures in this folder** setting you can also type
+part of a name. Text that is not the name of one of your folders is looked for
+anywhere in the path, so `2004` there shows every folder with 2004 in its
+name. Capital letters make no difference.
 
 **Search.** The search box looks in the file's path and name, its title and
 caption, its tags and its place name (and in the AI tags, if an assistant has
