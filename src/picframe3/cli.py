@@ -260,15 +260,22 @@ def cmd_scan(args) -> int:
                             key_order=config.geo.key_order,
                             suppress=config.geo.suppress,
                             language=config.geo.language)
+    from . import usb
+
+    # The USB stick's folder is one of the frame's folders when it is switched
+    # on: left out here, a scan with pruning would take everything indexed
+    # from the stick for a folder taken out of the settings.
+    stick = bool(config.library.usb_stick) and not args.folder
     scanner = Scanner(
         library,
-        args.folder or config.library.picture_folders,
+        args.folder or usb.scan_roots(config.library.picture_folders, stick),
         follow_links=config.library.follow_links,
         geocoder=geocoder,
         include_videos=config.library.include_videos,
         ignore_hidden=config.library.ignore_hidden,
         exclude=config.library.exclude,
         prune_max_fraction=config.library.prune_max_fraction,
+        mounted_roots=[usb.MOUNT_POINT] if stick else [],
     )
 
     def progress(n: int, path: str) -> None:
@@ -559,6 +566,15 @@ def cmd_doctor(args) -> int:
         ok &= check(f"picture folder {folder}", exists,
                     "" if exists else "missing",
                     f"mkdir -p {path}   (or change library.picture_folders)")
+    if config.library.usb_stick:
+        from . import usb
+        from .wizard import USB_RULE
+
+        rule = os.path.exists(USB_RULE)
+        ok &= check("USB stick mounting", rule, USB_RULE if rule else "rule missing",
+                    "picframe3 setup   (puts the rule that mounts a stick in place)")
+        present = usb.stick_present()
+        print(f"   note: USB stick {'in, at ' + usb.MOUNT_POINT if present else 'not plugged in'}")
     try:
         from .library.db import Library
 
@@ -1037,6 +1053,7 @@ def cmd_uninstall(args) -> int:
         UPDATE_HELPER,
         UPDATE_POLKIT_RULE,
         UPDATE_UNIT,
+        USB_RULE,
         rule_on_disk,
         run_root,
         say,
@@ -1063,6 +1080,11 @@ def cmd_uninstall(args) -> int:
         if shutil.which("udevadm"):
             run_root(["udevadm", "control", "--reload"])
         say(f"removed {UDEV_RULE} (input and DRM device permissions)")
+    if os.path.exists(USB_RULE):
+        run_root(["rm", "-f", USB_RULE])
+        if shutil.which("udevadm"):
+            run_root(["udevadm", "control", "--reload"])
+        say(f"removed {USB_RULE} (mounting a USB stick)")
 
     # The Syncthing switch, but never Syncthing itself: it may well be
     # keeping folders that have nothing to do with the frame, and a package

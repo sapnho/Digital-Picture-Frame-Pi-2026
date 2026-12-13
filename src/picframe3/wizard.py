@@ -40,6 +40,7 @@ SERVICE_UNIT = "/etc/systemd/system/picframe3@.service"
 POLKIT_RULE = "/etc/polkit-1/rules.d/50-picframe3-network.rules"
 POWER_POLKIT_RULE = "/etc/polkit-1/rules.d/55-picframe3-power.rules"
 UDEV_RULE = "/etc/udev/rules.d/99-picframe3.rules"
+USB_RULE = "/etc/udev/rules.d/70-picframe3-usb.rules"
 SYNC_POLKIT_RULE = "/etc/polkit-1/rules.d/60-picframe3-syncthing.rules"
 SYNC_HELPER = "/usr/local/lib/picframe3/syncthing-helper"
 SYNC_ON_UNIT = "/etc/systemd/system/picframe3-syncthing-on@.service"
@@ -900,6 +901,7 @@ def install_service(user: str, venv_bin: Path | None) -> bool:
     note("No console autologin and no desktop session are involved: the frame "
          "takes the screen directly, so it starts before anyone logs in.")
     install_udev_rules()
+    install_usb_rule(user)
     install_network_rule(user)
     install_power_rule(user)
     install_sync_support(user)
@@ -942,6 +944,32 @@ def install_udev_rules() -> bool:
     run_root(["udevadm", "trigger", "--subsystem-match=input",
               "--subsystem-match=drm"])
     say(f"   {GREEN}✓{RESET} keyboard, touchscreen and screen readable by the frame")
+    return True
+
+
+def _usb_rule(user: str) -> str:
+    """The USB stick rule from ``packaging/``, with this frame's user in it."""
+    return _rule_for(user, "70-picframe3-usb.rules")
+
+
+def install_usb_rule(user: str) -> bool:
+    """Let the Pi mount a USB stick by itself, at /media/usb (issue #4).
+
+    Installed whatever ``library.usb_stick`` says, so that switching the
+    setting on later needs nothing but the settings page.  A stick already in
+    is mounted at once rather than at the next plug-in: the trigger is
+    limited to USB block devices, so nothing else on the Pi sees an event.
+    """
+    if not os.path.isdir("/etc/udev/rules.d"):
+        return False
+    if not write_as_root(_usb_rule(user), USB_RULE):
+        say(f"{YELLOW}   ! Could not write {USB_RULE}; a USB stick will have "
+            f"to be mounted by hand.{RESET}")
+        return False
+    run_root(["udevadm", "control", "--reload"])
+    run_root(["udevadm", "trigger", "--action=add", "--subsystem-match=block",
+              "--property-match=ID_BUS=usb"])
+    say(f"   {GREEN}✓{RESET} a USB stick is mounted at /media/usb when plugged in")
     return True
 
 
@@ -1445,6 +1473,7 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         # too -- otherwise a fix to the unit or to a rule only ever reaches
         # people who run the wizard interactively.
         install_udev_rules()
+        install_usb_rule(user)
         # The two polkit rules were missing here, so a frame installed with
         # the one-line installer never had them and `doctor` reported
         # "polkit rule missing" with no way to fix it (issue #7).

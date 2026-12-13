@@ -133,7 +133,7 @@ install.
 
 Do not skip `picframe3 setup`: besides writing the configuration it installs
 the systemd unit, the udev rule that makes `/dev/input/event*` readable by the
-`input` group, the polkit rule that lets the frame reconnect its own Wi-Fi,
+`input` group, the udev rule that mounts a USB stick at `/media/usb`, the polkit rule that lets the frame reconnect its own Wi-Fi,
 and the two oneshot units that let the settings page switch Syncthing on and
 off without the frame ever having any other way to run something as root.
 </details>
@@ -202,6 +202,17 @@ it found; `picframe3 mail` does the same from a terminal. The pictures go into
 stays in the mailbox unless you set **Afterwards** to delete it once its
 pictures are on the frame. Mail from anybody else is never touched, and nor is
 mail that your provider itself marked as forged.
+
+**A USB stick** needs no network at all. Switch on **Play pictures from a
+USB stick** under **Where the photographs come from** and restart the frame.
+From then on, a stick plugged into the Pi is mounted at `/media/usb` by itself,
+and a few seconds after its pictures have been read the frame shows only
+those. Pull the stick out and the slideshow goes back to the usual folders;
+plug the same stick in again and it carries on where it was. The stick has to
+be formatted exFAT or FAT32 (most are). One stick at a time; a stick with no
+pictures on it changes nothing. If you once added a line for `/media/usb` to
+`/etc/fstab` by hand, take it out, because it gets in the way of the automatic
+mount. `picframe3 doctor` says whether a stick is in.
 
 Or, with none of these:
 
@@ -540,7 +551,7 @@ picframe3 uninstall
 ```
 
 That stops and removes the service, the `/usr/local/bin/picframe3` shim, the
-udev rule, the polkit rules, the Samba share and the two units that switch
+udev rules, the polkit rules, the Samba share and the two units that switch
 Syncthing on and off. Syncthing itself is left installed, along with its
 folders and its pairings: it may well be keeping folders that have nothing to
 do with the frame. Your configuration, index and

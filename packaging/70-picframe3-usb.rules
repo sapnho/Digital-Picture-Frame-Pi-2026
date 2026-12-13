@@ -1,0 +1,18 @@
+# picframe3: mount a USB stick at /media/usb, for the frame's user (issue #4).
+#
+# Raspberry Pi OS Lite mounts nothing by itself.  This hands every exFAT or
+# FAT32 partition on a USB stick to systemd-mount, which mounts it at
+# /media/usb and, because the mount is tied to the stick, takes it away again
+# when the stick is pulled out.  --no-block keeps udev from waiting for it.
+#
+# The files belong to the frame's user (setup fills in @USER@; --owner turns
+# it into the numeric uid= and gid= a FAT or exFAT mount needs), so removing a
+# picture works as on any other folder.
+# nosuid, nodev and noexec, because nothing on a stick is ever run.  No fsck:
+# a check could change a stick that came out of a camera.
+#
+# One stick at a time: a second one finds /media/usb taken and stays out.
+# The frame plays the stick only with "Play pictures from a USB stick" on.
+# A line for /media/usb in /etc/fstab (the manual way) gets in the way of this
+# one; take it out.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}=="exfat|vfat", RUN{program}+="/usr/bin/systemd-mount --no-block --collect --fsck=no --owner=@USER@ --options=umask=0022,nosuid,nodev,noexec,noatime $devnode /media/usb"

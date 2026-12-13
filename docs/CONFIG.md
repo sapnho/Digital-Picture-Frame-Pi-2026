@@ -114,6 +114,7 @@ Where the photographs are and how they are indexed.
 | key | type | default | |
 |---|---|---|---|
 | `picture_folders` | list of strings | `['~/Pictures']` | One per line. `~` is your home directory. *(takes effect on restart)* |
+| `usb_stick` | boolean | `False` | Plug in a USB stick (exFAT or FAT32) and the frame shows only the pictures on it, within a few seconds of the stick being read. Pull it out and the slideshow goes back to the folders above. The stick appears as `/media/usb`; a stick with no pictures on it changes nothing. If you added a line for `/media/usb` to /etc/fstab by hand, take it out: the frame now mounts the stick itself. *(takes effect on restart)* |
 | `database` | string | `'~/.local/share/picframe3/library.db3'` | The index. Moving it starts an empty library. *(takes effect on restart)* *(advanced)* |
 | `follow_links` | boolean | `False` | Follow symbolic links while scanning. *(takes effect on restart)* *(advanced)* |
 | `include_videos` | boolean | `True` | Index video files as well as photographs. *(takes effect on restart)* |

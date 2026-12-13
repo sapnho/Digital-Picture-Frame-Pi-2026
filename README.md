@@ -121,6 +121,9 @@ the Pi and nothing to rebuild when Mesa updates.
 - **Photographs by mail** — the frame looks into a mailbox now and then and
   puts the pictures and videos from known senders on the wall, for family
   members who would rather send an email than install anything
+- **Pictures from a USB stick** — plug one in and the frame shows what is on
+  it; pull it out and the usual pictures come back. No fstab line, no
+  terminal
 - **Filter what is shown** — by folder, tags, place and date range, from the
   web UI or from Home Assistant, with a live count of how many pictures a
   filter selects before it is applied. Tags are the keywords already in your

@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from . import __version__, screens, uischema
+from . import __version__, screens, uischema, usb
 from . import settings as settings_module
 from .config import Config, set_time_locale
 from .control.power import BacklightControl, PowerSchedule
@@ -46,6 +46,9 @@ MOTION_MIN_ON_SECONDS = 120.0
 #: After the screen goes off, the sensor waits this long before it may wake it
 #: again, so the person who just left does not switch it straight back on.
 MOTION_REARM_SECONDS = 10.0
+#: How often the frame looks whether a USB stick has come or gone
+#: (``library.usb_stick``).
+USB_CHECK_SECONDS = 2.0
 
 
 def _encode_png(pixels) -> bytes:
@@ -137,6 +140,14 @@ class PicFrame:
         self._fps = 0.0
         self._fps_window = time.monotonic()
         self._scanning = False
+        #: The USB stick (``library.usb_stick``, issue #4): where it is
+        #: mounted, how to tell, whether it was in at the last look (None
+        #: before the first), and whether it still waits for its scan.
+        self.usb_mount = usb.MOUNT_POINT
+        self._is_mounted = usb.stick_present
+        self._usb_present: bool | None = None
+        self._usb_pending = False
+        self._usb_checked_at = 0.0
         self._overlay_mtime: float | None = None
         self._location_pending: set[int] = set()
         #: The capture every waiting caller shares, so two open browser tabs
@@ -256,13 +267,15 @@ class PicFrame:
             )
         self.scanner = Scanner(
             self.library,
-            cfg.library.picture_folders,
+            self.picture_roots(),
             follow_links=cfg.library.follow_links,
             geocoder=self.geocoder,
             include_videos=cfg.library.include_videos,
             ignore_hidden=cfg.library.ignore_hidden,
             exclude=self._scan_exclusions(),
             prune_max_fraction=cfg.library.prune_max_fraction,
+            mounted_roots=[self.usb_mount] if cfg.library.usb_stick else [],
+            is_mounted=self._is_mounted,
         )
 
         filters = Filters.from_dict(self.library.get_state("playlist_filters") or {})
@@ -284,6 +297,7 @@ class PicFrame:
             pairs_same_folder=cfg.slideshow.portrait_pairs_same_folder,
         )
         self.playlist.use_ai_tags = bool(cfg.mcp.use_ai_tags)
+        self._apply_usb_scope()
         # The last order somebody picked is the order in force, so the running
         # configuration says so too.  Without this the settings page and the
         # next Save showed the file's older value while the frame played the
@@ -578,7 +592,7 @@ class PicFrame:
                     and (self.library.stats().get("files", 0) if self.library else 0))
         message = "Nothing matches the filter" if filtered else "No pictures yet"
         subtitle = (self.playlist.filters.describe() if filtered
-                    else "Looking in " + ", ".join(self.config.library.picture_folders))
+                    else "Looking in " + ", ".join(self.picture_roots()))
         return message, subtitle
 
     @property
@@ -1120,8 +1134,7 @@ class PicFrame:
         """
         if self.library is None:
             return []
-        roots = [os.path.expanduser(p).rstrip("/")
-                 for p in self.config.library.picture_folders]
+        roots = [os.path.expanduser(p).rstrip("/") for p in self.picture_roots()]
         out: list[str] = []
         for path, _count in self.library.folders():
             names = [path]          # outside every picture folder: as it is
@@ -1796,6 +1809,10 @@ class PicFrame:
 
             self._roll_date_window()
 
+            if now - self._usb_checked_at >= USB_CHECK_SECONDS:
+                self._usb_checked_at = now
+                await self._check_usb()
+
             if cfg.library.rescan_interval > 0 and now - last_scan > cfg.library.rescan_interval:
                 last_scan = now
                 asyncio.create_task(self._rescan())
@@ -1856,6 +1873,86 @@ class PicFrame:
                 self.current[0] = fresh
                 self._build_info_overlay(self.current)
                 self._dirty = True
+
+    # ------------------------------------------------------------------
+    # A USB stick (library.usb_stick, issue #4)
+    # ------------------------------------------------------------------
+    def picture_roots(self) -> list[str]:
+        """The folders scanned: the picture folders, and the stick's if it is on."""
+        return usb.scan_roots(self.config.library.picture_folders,
+                              bool(self.config.library.usb_stick), self.usb_mount)
+
+    def _apply_usb_scope(self) -> bool:
+        """Play only the stick while one with pictures is in, else leave it out.
+
+        True when that changed what the slideshow plays.
+        """
+        if self.playlist is None or self.library is None:
+            return False
+        enabled = bool(self.config.library.usb_stick)
+        present = enabled and self._is_mounted(self.usb_mount)
+        has_pictures = present and self.library.count_under(self.usb_mount) > 0
+        only_under, leave_out = usb.scope(enabled, present, has_pictures, self.usb_mount)
+        changed = self.playlist.set_scope(only_under, leave_out)
+        if changed:
+            _log.info("%s (%d pictures)",
+                      "playing the USB stick" if only_under
+                      else "playing the picture folders", self.playlist.size)
+        return changed
+
+    async def _check_usb(self) -> None:
+        """Has a stick been plugged in or pulled out?  Every few seconds.
+
+        inotify cannot tell: a mount is not an event in the folder it lands
+        on.  The look is one ``stat`` of the mount point and its parent.
+        """
+        if not self.config.library.usb_stick or self.library is None:
+            return
+        present = self._is_mounted(self.usb_mount)
+        if present != self._usb_present:
+            first = self._usb_present is None
+            self._usb_present = present
+            if present:
+                _log.info("USB stick found at %s", self.usb_mount)
+                self._usb_pending = True
+            elif not first:
+                _log.info("USB stick taken out of %s", self.usb_mount)
+                self._usb_pending = False
+                if self._apply_usb_scope():
+                    on_stick = any(usb.is_under(r.path, self.usb_mount)
+                                   for r in (self.current or []))
+                    if on_stick:
+                        await self._advance()
+                    self._publish()
+        if self._usb_pending and not self._scanning:
+            self._usb_pending = False
+            await self._usb_arrived()
+
+    async def _usb_arrived(self) -> None:
+        """Index a stick that has just come in, then let it take over.
+
+        Pictures indexed from an earlier stick that are not on this one are
+        forgotten first: the stick is mounted, so a missing file really is
+        not there (see ``Library.forget_missing_under``).
+        """
+        if self.library is None or not self._is_mounted(self.usb_mount):
+            return
+        loop = asyncio.get_running_loop()
+        forgotten = await loop.run_in_executor(
+            None, self.library.forget_missing_under, self.usb_mount)
+        if forgotten:
+            _log.info("forgot %d pictures that are not on this stick", forgotten)
+        if self._scanning:
+            # A scheduled scan started meanwhile; it may have walked the
+            # stick's folder before the stick was there.  Go again after it.
+            self._usb_pending = True
+            return
+        await self._rescan()
+        if forgotten:
+            self._library_changed()
+        if self._apply_usb_scope():
+            await self._advance()
+        self._publish()
 
     def _mail_arrived(self, paths: list[str]) -> None:
         """Pictures from the mailbox are on disk (called on the loop).

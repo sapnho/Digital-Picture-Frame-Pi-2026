@@ -1364,8 +1364,7 @@ class HttpServer:
         """The library grid's folder dropdown: every folder with pictures, and
         the folders above them up to the picture folders themselves, each with
         the number of pictures in it and below it.  Called in a thread."""
-        roots = [os.path.expanduser(p).rstrip("/")
-                 for p in self.app.config.library.picture_folders]
+        roots = [os.path.expanduser(p).rstrip("/") for p in self.app.picture_roots()]
         counts: dict[str, int] = {}
         for path, count in self.app.library.folders():
             counts[path] = counts.get(path, 0) + count

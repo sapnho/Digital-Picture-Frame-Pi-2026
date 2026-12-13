@@ -70,9 +70,20 @@ class Scanner:
         exclude: Sequence[str] = (),
         workers: int = 2,
         prune_max_fraction: float = 0.2,
+        mounted_roots: Sequence[str] = (),
+        is_mounted: Callable[[str], bool] = os.path.ismount,
     ):
         self.library = library
         self.roots = [os.path.abspath(os.path.expanduser(r)) for r in roots]
+        #: Roots that only count as there while something is mounted on them:
+        #: the USB stick's folder (``library.usb_stick``).  systemd leaves the
+        #: empty folder behind when the stick is pulled out, and walking that
+        #: would make every picture on the stick look deleted.  These are also
+        #: not watched with inotify -- a watch on the folder would sit under
+        #: the stick, not on it -- and are scanned when a stick arrives.
+        self.mounted_roots = {os.path.abspath(os.path.expanduser(r)).rstrip("/")
+                              for r in mounted_roots}
+        self.is_mounted = is_mounted
         self.follow_links = follow_links
         self.geocoder = geocoder
         self.include_videos = include_videos
@@ -142,6 +153,10 @@ class Scanner:
         """
         self.missing_roots = []
         for root in self.roots:
+            if root.rstrip("/") in self.mounted_roots and not self.is_mounted(root):
+                # The stick is out: an absence, not news worth a warning.
+                self.missing_roots.append(root)
+                continue
             if not os.path.isdir(root):
                 _log.warning("picture folder does not exist: %s", root)
                 self.missing_roots.append(root)
@@ -226,7 +241,9 @@ class Scanner:
             self._write_batch(batch, result)
             if prune:
                 result.missing_roots = list(self.missing_roots)
-                if self.missing_roots:
+                unexpected = [r for r in self.missing_roots
+                              if r.rstrip("/") not in self.mounted_roots]
+                if unexpected:
                     # Every row under a folder that is not mounted looks
                     # deleted.  Skip the prune entirely rather than let one
                     # missing share take the play counts, rounds, hidden flags
@@ -234,11 +251,16 @@ class Scanner:
                     _log.warning(
                         "not pruning the index: %d picture folder(s) are missing "
                         "(%s) -- that looks like a mount problem, not a deletion",
-                        len(self.missing_roots), ", ".join(self.missing_roots),
+                        len(unexpected), ", ".join(unexpected),
                     )
                 else:
+                    # A USB stick that is not plugged in is the normal state,
+                    # not a problem, and may last for weeks: its rows are left
+                    # as they are, ready for when it comes back, and the other
+                    # folders are pruned as usual.
                     result.removed = self.library.prune_missing(
-                        self.roots, max_fraction=self.prune_max_fraction)
+                        self.roots, max_fraction=self.prune_max_fraction,
+                        absent=self.missing_roots)
         finally:
             self._scanning = False
         result.seconds = time.monotonic() - t0
@@ -432,7 +454,8 @@ class Scanner:
                 _log.info("library changed: %s", result.summary())
                 on_change(result)
 
-        self._watcher = InotifyWatcher(self.roots, handle, follow_links=self.follow_links)
+        watched = [r for r in self.roots if r.rstrip("/") not in self.mounted_roots]
+        self._watcher = InotifyWatcher(watched, handle, follow_links=self.follow_links)
         if not self._watcher.start():
             self._watcher = None
             return False

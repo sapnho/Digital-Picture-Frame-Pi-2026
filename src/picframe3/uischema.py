@@ -156,6 +156,7 @@ NOTES = {
     "viewer.overlay_image": "If this PNG exists it is drawn over the picture, under the caption. A hook for anything.",
     "viewer.no_files_img": "Shown when there is nothing to show. Empty is the picture that ships with the frame; a path is your own; `none` draws a plain screen naming the folders it looked in.",
     "library.picture_folders": "One per line. `~` is your home directory.",
+    "library.usb_stick": "Plug in a USB stick (exFAT or FAT32) and the frame shows only the pictures on it, within a few seconds of the stick being read. Pull it out and the slideshow goes back to the folders above. The stick appears as `/media/usb`; a stick with no pictures on it changes nothing. If you added a line for `/media/usb` to /etc/fstab by hand, take it out: the frame now mounts the stick itself.",
     "library.database": "The index. Moving it starts an empty library.",
     "library.follow_links": "Follow symbolic links while scanning.",
     "library.include_videos": "Index video files as well as photographs.",
@@ -266,6 +267,7 @@ LABELS = {
     "interval": "Seconds per picture",
     "recent_days": "Treat photographs as new for (days)",
     "mat_videos": "Put videos in a mat too",
+    "usb_stick": "Play pictures from a USB stick",
     "portrait_pairs_same_folder": "Pair portraits only from the same folder",
     "reshuffle_after": "Reshuffle after (rounds)",
     "text_seconds": "Caption stays up for (s)",
@@ -865,6 +867,8 @@ def _state_captions(c) -> str:
 def _state_library(c) -> str:
     lib = c.library
     bits = [_list(lib.picture_folders) or "no folder set"]
+    if lib.usb_stick:
+        bits.append("a USB stick when one is in")
     if lib.subfolder:
         bits.append(f"only {lib.subfolder}")
     bits.append("videos included" if lib.include_videos else "photographs only")
@@ -1048,7 +1052,7 @@ JOBS = [
                 "viewer.date_format", "viewer.locale"]},
     {"name": "library", "kicker": "Library", "title": "Where the photographs come from",
      "section": "library", "state": _state_library,
-     "fields": ["library.picture_folders", "library.subfolder",
+     "fields": ["library.picture_folders", "library.usb_stick", "library.subfolder",
                 "library.include_videos", "library.watch"]},
     {"name": "sync", "kicker": "Syncthing",
      "title": "Getting photographs onto the frame",

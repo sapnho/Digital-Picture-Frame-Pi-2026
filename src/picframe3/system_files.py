@@ -38,6 +38,8 @@ FILES: tuple[tuple[str, str, int, str, str], ...] = (
     ("picframe3.service", "/etc/systemd/system/picframe3@.service", 0o644, "exec", ""),
     ("99-picframe3.rules", "/etc/udev/rules.d/99-picframe3.rules", 0o644, "",
      "/etc/udev/rules.d"),
+    ("70-picframe3-usb.rules", "/etc/udev/rules.d/70-picframe3-usb.rules", 0o644, "user",
+     "/etc/udev/rules.d"),
     ("syncthing-helper.sh", "/usr/local/lib/picframe3/syncthing-helper", 0o755, "", ""),
     ("picframe3-syncthing-on@.service",
      "/etc/systemd/system/picframe3-syncthing-on@.service", 0o644, "", ""),

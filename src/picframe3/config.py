@@ -191,6 +191,11 @@ class ViewerConfig:
 @dataclass
 class LibraryConfig:
     picture_folders: list[str] = field(default_factory=lambda: ["~/Pictures"])
+    #: Play a USB stick while one is plugged in (issue #4).  The Pi mounts it
+    #: at /media/usb (picframe3.usb); with this on, the frame shows only the
+    #: stick's pictures while it is in and goes back to the picture folders
+    #: when it is pulled out.
+    usb_stick: bool = False
     database: str = "~/.local/share/picframe3/library.db3"
     follow_links: bool = False
     include_videos: bool = True

@@ -763,8 +763,33 @@ class Library:
                 conn.execute("DELETE FROM files WHERE id=?", (row["id"],))
         return len(rows)
 
+    def forget_missing_under(self, folder: str) -> int:
+        """Forget every picture below ``folder`` whose file is not there.
+
+        Only for a folder that is known to be *mounted* right now -- a USB
+        stick that has just been plugged in.  There, a missing file is not a
+        mount problem: it is on another stick, or was deleted from this one on
+        a computer.  Without this, swapping one stick for another kept the
+        first stick's pictures in the index behind the prune's safety catch,
+        and the slideshow, playing only the stick, kept walking into them.
+        """
+        prefix = folder.rstrip("/") + "/"
+        rows = self.connect().execute(
+            "SELECT path FROM files WHERE path LIKE ? ESCAPE '\\'",
+            (like_escape(prefix) + "%",),
+        ).fetchall()
+        gone = [r["path"] for r in rows if not os.path.exists(r["path"])]
+        return self.forget(gone) if gone else 0
+
+    def count_under(self, folder: str) -> int:
+        """How many playable pictures are indexed below ``folder``."""
+        prefix = folder.rstrip("/") + "/"
+        return self.count("hidden=0 AND held=0 AND path LIKE ? ESCAPE '\\'",
+                          (like_escape(prefix) + "%",))
+
     def prune_missing(self, roots: Sequence[str], *,
-                      max_fraction: float = 0.2) -> int:
+                      max_fraction: float = 0.2,
+                      absent: Sequence[str] = ()) -> int:
         """Drop rows whose file has gone, restricted to the scanned roots.
 
         ``max_fraction`` is the safety catch.  A Samba or NFS share that failed
@@ -781,14 +806,24 @@ class Library:
         photographs would otherwise be left with an index that refuses to
         forget them for ever, and a slideshow walking into the gaps one
         missing file at a time.
+
+        ``absent`` are picture folders that are configured but expected to be
+        away now and then -- a USB stick that is not plugged in.  Their rows
+        are left exactly as they are, neither gone nor outside, and the other
+        folders are pruned as usual.  (A share that failed to mount stops the
+        whole prune instead, in the scanner: that is a problem, not a state a
+        frame lives in for weeks.)
         """
         conn = self.connect()
         gone: list[str] = []
         outside: list[str] = []
         indexed = 0
         prefixes = [r.rstrip(os.sep) + os.sep for r in roots]
+        away = [a.rstrip(os.sep) + os.sep for a in absent]
         for row in conn.execute("SELECT path FROM files"):
             path = row["path"]
+            if away and any(path.startswith(a) for a in away):
+                continue
             if prefixes and not any(path.startswith(p) for p in prefixes):
                 outside.append(path)
                 continue

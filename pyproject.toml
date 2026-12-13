@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "picframe3"
-version = "3.28.0"
+version = "3.29.0"
 description = "A digital picture frame for current Raspberry Pi OS: OpenGL ES on DRM/KMS, no desktop required"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -98,6 +98,7 @@ packages = ["src/picframe3"]
 "packaging/50-picframe3-network.rules" = "picframe3/data/50-picframe3-network.rules"
 "packaging/55-picframe3-power.rules" = "picframe3/data/55-picframe3-power.rules"
 "packaging/99-picframe3.rules" = "picframe3/data/99-picframe3.rules"
+"packaging/70-picframe3-usb.rules" = "picframe3/data/70-picframe3-usb.rules"
 "packaging/60-picframe3-syncthing.rules" = "picframe3/data/60-picframe3-syncthing.rules"
 "packaging/picframe3-syncthing-on@.service" = "picframe3/data/picframe3-syncthing-on@.service"
 "packaging/picframe3-syncthing-off@.service" = "picframe3/data/picframe3-syncthing-off@.service"

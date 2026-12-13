@@ -416,6 +416,14 @@ class Playlist:
         #: Whether a tag filter also matches the tags an assistant gave a
         #: picture (``mcp.use_ai_tags``), in any of their languages.
         self.use_ai_tags = True
+        #: Which part of the index may be played at all, under every filter:
+        #: only the pictures below ``only_under``, and none below any folder in
+        #: ``leave_out``.  Set by the frame, not by whoever filters -- it is
+        #: how a USB stick takes over the slideshow while it is plugged in
+        #: (``library.usb_stick``, issue #4) -- so it is not a filter, is not
+        #: persisted and is not cleared by a filter reset.
+        self.only_under = ""
+        self.leave_out: tuple[str, ...] = ()
 
         self._ids: list[int] = []
         self._pos = -1
@@ -450,6 +458,12 @@ class Playlist:
         clauses = ["f.hidden = 0", "f.held = 0"]
         params: list[Any] = []
         f = filters if filters is not None else self.filters
+        if self.only_under:
+            clauses.append("f.path LIKE ? ESCAPE '\\'")
+            params.append(like_escape(self.only_under.rstrip("/") + "/") + "%")
+        for folder in self.leave_out:
+            clauses.append("f.path NOT LIKE ? ESCAPE '\\'")
+            params.append(like_escape(folder.rstrip("/") + "/") + "%")
         if f.subfolder:
             clauses.append("f.folder LIKE ? ESCAPE '\\'")
             params.append(f"%{like_escape(f.subfolder.rstrip('/'))}%")
@@ -873,6 +887,21 @@ class Playlist:
             raise ValueError(f"unknown order {order!r}; one of {', '.join(ORDER_MODES)}")
         self.order = order
         self.refresh()
+
+    def set_scope(self, only_under: str = "", leave_out: tuple[str, ...] = ()) -> bool:
+        """Limit the slideshow to part of the index; True when that changed it.
+
+        See :attr:`only_under`.  Refreshes only on a change, because the frame
+        asks every time a scan finishes and a refresh reshuffles nothing but
+        still costs a query over the whole index.
+        """
+        leave_out = tuple(leave_out)
+        if (only_under, leave_out) == (self.only_under, self.leave_out):
+            return False
+        self.only_under = only_under
+        self.leave_out = leave_out
+        self.refresh()
+        return True
 
     def set_filters(self, filters: Filters) -> None:
         """Apply a filter, and only remember it once it has actually worked.
