@@ -197,6 +197,12 @@
   <!-- Two ways in, one behind the other: nine jobs on the front, and the
        whole generated list a click away for everything they leave out. -->
   <section id="view-settings" class="view">
+    <div class="settings-layout">
+      <!-- Every section is one click away, wherever you are in the settings.
+           Built by app.js from the schema, so a section added to the config
+           appears here by itself. -->
+      <nav id="settings-side" class="side" aria-label="Settings sections"></nav>
+      <div class="settings-main">
     <div id="restart-notice" class="notice" hidden>
       <div>
         <strong id="restart-headline"></strong>
@@ -271,6 +277,9 @@
            the assistants' page counts the AI tags here. -->
       <section id="all-extra" class="settings-group" hidden></section>
       <form id="settings"></form>
+    </div>
+
+      </div>
     </div>
 
     <!-- Pinned to the foot of the window: a page you can scroll for a minute

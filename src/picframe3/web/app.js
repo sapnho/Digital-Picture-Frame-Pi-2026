@@ -922,6 +922,60 @@ function drawJobs() {
   strip.querySelectorAll("[data-all]").forEach((b) => {
     b.onclick = () => showAll(b.dataset.all);
   });
+  drawSide();
+}
+
+/* ---- the sidebar ---------------------------------------------------------
+   The way round the settings: the front door, every section, and where the
+   version and its history live.  The cards stay the front door; this is how
+   you get anywhere else without going back to it first. */
+function drawSide() {
+  const nav = $("#settings-side");
+  if (!nav || !SCHEMA) return;
+  const item = (id, label, extra = "") =>
+    `<button type="button" class="side-item" data-side="${escapeHtml(id)}">` +
+    `${escapeHtml(label)}${extra}</button>`;
+  nav.innerHTML =
+    item("overview", "Overview") +
+    `<span class="side-label">Settings</span>` +
+    item("all", "All settings",
+         `<span class="side-count">${settingCount()}</span>`) +
+    SCHEMA.sections.map((s) => item("s:" + s.name, s.label,
+      `<span class="side-count">${s.fields.length}</span>`)).join("") +
+    `<span class="side-label">This frame</span>` +
+    item("updates", "Version and updates") +
+    item("history", "Release history");
+  nav.querySelectorAll("[data-side]").forEach((b) => {
+    b.onclick = () => {
+      const id = b.dataset.side;
+      closeSheet();
+      if (id === "overview") showJobs();
+      else if (id === "all") showAll("");
+      else if (id.startsWith("s:")) showAll(id.slice(2));
+      else {
+        showJobs();
+        if (id === "history") {
+          if ($("#changelog").hidden) toggleChangelog();
+          $("#changelog").scrollIntoView({ block: "start" });
+        } else {
+          $("#frame-version").scrollIntoView({ block: "center" });
+        }
+        markSide(id);
+      }
+    };
+  });
+  markSide();
+}
+
+function markSide(id) {
+  const nav = $("#settings-side");
+  if (!nav) return;
+  const front = !$("#settings-front").hidden;
+  const here = id || (front ? "overview" : onlySection ? "s:" + onlySection : "all");
+  nav.querySelectorAll("[data-side]").forEach((b) => {
+    if (b.dataset.side === here) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
 }
 
 function showJobs() {
@@ -931,6 +985,8 @@ function showJobs() {
   $("#settings-all").hidden = true;
   $("#all-head").hidden = true;
   $("#settings-advanced-label").hidden = true;
+  markSide();
+  window.scrollTo({ top: 0 });
 }
 
 function showAll(section) {
@@ -947,6 +1003,7 @@ function showAll(section) {
       "from it. Grouped the way the config file is.";
   drawAiTagNote(onlySection === "mcp");
   drawSettings();
+  markSide();
   window.scrollTo({ top: 0 });
 }
 

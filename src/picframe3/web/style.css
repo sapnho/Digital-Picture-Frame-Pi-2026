@@ -800,7 +800,8 @@ h2 { font-size: 19px; }
 @media (max-width: 640px) {
   .sheet { border-radius: var(--radius) var(--radius) 0 0; }
   .tabs { order: 3; width: 100%; justify-content: space-between; }
-  .tab { flex: 1; text-align: center; padding-inline: 8px; }
+  .tab { flex: 1 1 auto; text-align: center; padding-inline: 6px; font-size: 13px; }
+  #theme { margin-left: 0; flex: 0 0 auto; }
 }
 
 /* ---- plain editors: schedules, buttons, keys ------------------------- */
@@ -838,3 +839,31 @@ h2 { font-size: 19px; }
 .keydetails summary::-webkit-details-marker { display: none; }
 .keydetails summary:hover { color: var(--text); }
 .keydetails[open] summary { display: none; }
+
+/* ---- the settings sidebar ----------------------------------------------
+   Pinned beside the page, so the way to any section is never a scroll away.
+   On a narrow screen it becomes a row of pills across the top. */
+.settings-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 28px;
+                   align-items: start; }
+.settings-main { min-width: 0; }
+.side { position: sticky; top: 84px; max-height: calc(100vh - 168px); overflow-y: auto;
+        display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.side-label { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+              color: var(--faint); margin: 16px 12px 4px; }
+.side-item { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+             width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--muted);
+             background: none; border: 0; border-radius: 999px; padding: 8px 12px; cursor: pointer; }
+.side-item:hover { background: var(--tint); color: var(--text); }
+.side-item[aria-current="page"] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+.side-count { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--faint); }
+.side-item[aria-current="page"] .side-count { color: var(--accent-text); }
+/* The sidebar reaches every section, so the strip of links under the cards
+   would only say it twice. */
+.rare-label, #rare-links { display: none; }
+@media (max-width: 860px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .side { position: static; max-height: none; flex-direction: row; overflow-x: auto;
+          padding: 0 0 6px; gap: 6px; }
+  .side-item { width: auto; flex: 0 0 auto; white-space: nowrap; background: var(--tint); }
+  .side-label, .side-count { display: none; }
+}

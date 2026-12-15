@@ -2,6 +2,16 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.32.0",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "text": "A sidebar on the settings page",
+     "issues": []
+    }
+   ]
+  },
+  {
    "version": "3.31.0",
    "date": "2026-12-15",
    "items": [
