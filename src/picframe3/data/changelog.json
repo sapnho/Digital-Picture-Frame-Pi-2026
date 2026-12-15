@@ -2,6 +2,16 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.34.4",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "text": "Phones: all four tabs fit on one line, the save bar takes one row",
+     "issues": []
+    }
+   ]
+  },
+  {
    "version": "3.34.3",
    "date": "2026-12-15",
    "items": [

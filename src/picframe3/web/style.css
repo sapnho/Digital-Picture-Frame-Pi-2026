@@ -1040,3 +1040,22 @@ main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-r
 #updates-panel { margin: 0 0 12px; }
 #history-panel { margin: 12px 0 0; }
 #history-panel .gh { margin-top: 0; }
+
+/* ---- phones ----------------------------------------------------------------
+   Four tabs, the theme pills and the brand have to share 390 px: the tabs
+   shrink to fit instead of running off the edge, and the bar at the foot takes
+   one row, not three. */
+@media (max-width: 760px) {
+  .bar { gap: 8px; }
+  .brand .muted { display: none; }
+  .tabs { order: 3; width: 100%; justify-content: space-between; gap: 0; overflow: visible; }
+  .tab { flex: 1 1 auto; padding: 8px 6px; font-size: 13.5px; text-align: center; }
+  .tabs .badge { margin-left: 3px; }
+  .looks { margin-left: auto; }
+  #view-now, #view-library, #view-removed { padding: 0 4px; }
+  .save-bar { gap: 6px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .save-bar .save, .save-bar .undo { padding: 8px 14px; min-height: 38px; font-size: 13px; flex: 1 1 auto; }
+  .save-bar .msg { flex: 1 1 100%; margin: 0; }
+  .meta h1 { font-size: 24px; }
+  .row .r { max-width: none; }
+}
