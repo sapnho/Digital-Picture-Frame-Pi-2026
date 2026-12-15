@@ -8,6 +8,10 @@
     {
      "text": "What's new goes back to the first version",
      "issues": []
+    },
+    {
+     "text": "Doctor: ask polkit when the rules folder is unreadable",
+     "issues": []
     }
    ]
   },

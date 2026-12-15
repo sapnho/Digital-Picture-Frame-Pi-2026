@@ -93,9 +93,39 @@ def test_doctor_still_reports_a_rule_that_really_is_missing(
     assert not good and detail == "polkit rule missing"
 
 
+def test_doctor_asks_polkit_when_it_cannot_read_the_rules(closed_rules_folder, monkeypatch):
+    """The ticks that were red on a frame whose rules were fine (3.30.1)."""
+    _root_says(monkeypatch, "")
+    monkeypatch.setattr(cli, "_polkit_knows", lambda action: True)
+    seen = []
+    monkeypatch.setattr(cli, "_polkit_allows", lambda action: seen.append(action) or True)
+    assert cli._power_off_permission() == (True, "polkit allows it", "")
+    assert cli._repair_permission() == (True, "polkit allows it", "")
+    assert seen == ["org.freedesktop.login1.power-off",
+                    "org.freedesktop.NetworkManager.network-control"]
+    monkeypatch.setattr(cli, "_polkit_allows", lambda action: False)
+    good, detail, fix = cli._repair_permission()
+    assert not good and detail == "polkit would refuse" and "picframe3 setup" in fix
+
+
+@pytest.mark.parametrize("code,answer", [(0, True), (1, False), (2, False), (3, False),
+                                         (127, None)])
+def test_polkit_allows_maps_the_exit_code(monkeypatch, code, answer):
+    monkeypatch.setattr(cli, "_has", lambda name: True)
+    monkeypatch.setattr(subprocess, "run",
+                        lambda cmd, **k: SimpleNamespace(returncode=code))
+    assert cli._polkit_allows("org.example.action") is answer
+
+
+def test_polkit_allows_is_none_without_pkcheck(monkeypatch):
+    monkeypatch.setattr(cli, "_has", lambda name: False)
+    assert cli._polkit_allows("org.example.action") is None
+
+
 def test_doctor_says_how_to_look_when_it_cannot(closed_rules_folder, monkeypatch):
     _root_says(monkeypatch, "")
     monkeypatch.setattr(cli, "_polkit_knows", lambda action: True)
+    monkeypatch.setattr(cli, "_polkit_allows", lambda action: None)
 
     good, detail, fix = cli._power_off_permission()
     assert not good

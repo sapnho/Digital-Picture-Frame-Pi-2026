@@ -808,6 +808,28 @@ def _polkit_knows(action_id: str) -> bool:
         return False
 
 
+def _polkit_allows(action_id: str) -> bool | None:
+    """Ask polkit whether it would let this very process do ``action_id``.
+
+    The rules folder is closed to an ordinary user, so a rule file cannot be
+    looked at; ``pkcheck`` needs no such look.  None means polkit could not be
+    asked at all, which is not the same as being refused.
+    """
+    import subprocess
+
+    if not _has("pkcheck"):
+        return None
+    try:
+        code = subprocess.run(
+            ["pkcheck", "--action-id", action_id, "--process", str(os.getpid())],
+            capture_output=True, timeout=10).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if code == 0:
+        return True
+    return False if code in (1, 2, 3) else None
+
+
 _RULES_HIDDEN = ("only root may look into /etc/polkit-1/rules.d",
                  "check with:  sudo ls /etc/polkit-1/rules.d")
 
@@ -820,6 +842,11 @@ def _power_off_permission() -> tuple[bool, str, str]:
     if have_rule and _polkit_knows("org.freedesktop.login1.power-off"):
         return True, "polkit rule installed and polkit knows the action", ""
     if have_rule is None:
+        allowed = _polkit_allows("org.freedesktop.login1.power-off")
+        if allowed is not None:
+            return (True, "polkit allows it", "") if allowed else (
+                False, "polkit would refuse",
+                "picframe3 setup   (the rule that permits it is part of it)")
         return (False, *_RULES_HIDDEN)
     if not have_rule:
         return (False, "polkit rule missing",
@@ -868,25 +895,14 @@ def _journal_kept() -> tuple[bool, str, str]:
 
 
 def _reboot_permission() -> tuple[bool, str, str]:
-    """May the frame restart the Pi?  Asked of polkit itself, not read from a file.
-
-    The rule's folder is closed to this user, so its text cannot be read; but
-    ``pkcheck`` answers for the very process that will make the request, which
-    is the only answer that matters.
-    """
-    import subprocess
-
+    """May the frame restart the Pi?  Asked of polkit itself, not read from a file."""
     if not _has("pkcheck"):
         return (False, "polkit is not available",
                 "install polkitd; the frame can then restart itself")
-    try:
-        code = subprocess.run(
-            ["pkcheck", "--action-id", "org.freedesktop.login1.reboot",
-             "--process", str(os.getpid())],
-            capture_output=True, timeout=10).returncode
-    except (OSError, subprocess.SubprocessError):
+    allowed = _polkit_allows("org.freedesktop.login1.reboot")
+    if allowed is None:
         return False, "could not ask polkit", "picframe3 setup"
-    if code == 0:
+    if allowed:
         return True, "polkit allows it", ""
     return (False, "polkit would refuse",
             "picframe3 setup   (the rule that permits the restart is part of it)")
@@ -908,6 +924,11 @@ def _repair_permission() -> tuple[bool, str, str]:
     if have_rule and have_polkit:
         return True, "polkit rule installed and polkit knows the action", ""
     if have_rule is None:
+        allowed = _polkit_allows("org.freedesktop.NetworkManager.network-control")
+        if allowed is not None:
+            return (True, "polkit allows it", "") if allowed else (
+                False, "polkit would refuse",
+                "picframe3 setup   (the rule that permits it is part of it)")
         return (False, *_RULES_HIDDEN)
     if not have_rule:
         return (False, "polkit rule missing",

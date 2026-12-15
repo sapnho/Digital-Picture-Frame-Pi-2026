@@ -5,6 +5,7 @@ Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by h
 ## 3.30.1 (2026-12-15)
 
 - What's new goes back to the first version
+- Doctor: ask polkit when the rules folder is unreadable
 
 ## 3.30.0 (2026-12-15)
 
