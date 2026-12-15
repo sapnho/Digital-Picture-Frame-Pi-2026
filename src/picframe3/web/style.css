@@ -1032,5 +1032,8 @@ main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-r
                    font-size: 13px; }
 .card .badge { top: 8px; right: 8px; border-radius: 999px; padding: 2px 9px; }
 .removal { border-radius: var(--radius); }
-.removal .shot { width: 120px; border-radius: calc(var(--radius) * .67); overflow: hidden; }
+.removed { gap: 10px; margin: 10px 0 0; }
+.removal { grid-template-columns: 120px minmax(0, 1fr) auto; gap: 18px; padding: 14px 16px;
+           border: 1px solid var(--rule); outline: 0; box-shadow: var(--shadow); }
+.removal .shot { width: 120px; height: 90px; border-radius: calc(var(--radius) * .67); overflow: hidden; }
 .page-head, #view-removed .lede { max-width: 760px; }

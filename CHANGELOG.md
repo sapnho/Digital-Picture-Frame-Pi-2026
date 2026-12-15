@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.34.1 (2026-12-15)
+
+- Removed list: the picture no longer overlaps the text
+
 ## 3.34.0 (2026-12-15)
 
 - Now playing, Library and Removed in the same soft look as the settings
