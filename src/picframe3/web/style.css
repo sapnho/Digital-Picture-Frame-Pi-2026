@@ -1,25 +1,23 @@
-/* Archivo, carried in the package rather than fetched.  The frame's web page
+/* Inter, carried in the package rather than fetched.  The frame's web page
    is opened from a phone on the same house network, often with no route to
-   the outside world at all — a stylesheet that waits on fonts.googleapis.com
+   the outside world at all -- a stylesheet that waits on fonts.googleapis.com
    would be a page that renders in the wrong face exactly when it is needed. */
 @font-face {
-  font-family: "Archivo";
+  font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
-  font-stretch: 100%;
   font-display: swap;
-  src: url("fonts/archivo-latin.woff2") format("woff2");
+  src: url("fonts/inter-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Archivo";
+  font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
-  font-stretch: 100%;
   font-display: swap;
-  src: url("fonts/archivo-latin-ext.woff2") format("woff2");
+  src: url("fonts/inter-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
     U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
     U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
@@ -34,70 +32,73 @@
    else in this file names a colour, which is what makes a second palette five
    lines of work instead of an afternoon.
 
-   The palette itself is flat and near-monochrome with one red doing all the
-   pointing: no gradients, no shadows, no rounded corners, hairlines between
-   cells and a heavy rule where the page changes subject. */
+   The look is soft: rounded cards on a quiet blue-grey ground, one indigo
+   doing all the pointing, hairline borders and a faint shadow to lift a card
+   off the page.  No gradients. */
 :root, :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f2f2;
+  --bg: #f4f5fa;
   --panel: #ffffff;
-  --panel-2: #eae7e7;
-  --line: #d7d3d3;
-  --rule: #201e1d;               /* the heavy 2px rule: the ink of the page */
-  --text: #201e1d;
-  --muted: #605d5d;
-  --faint: #7d7979;
-  --accent: #ec3013;
+  --panel-2: #eceef6;
+  --line: #ccd2e3;
+  --rule: #e5e8f1;              /* the quiet divider between parts of a page */
+  --text: #1d2433;
+  --muted: #667089;
+  --faint: #6f7893;
+  --accent: #4f46e5;
   --accent-ink: #ffffff;         /* text on an accent-filled button */
-  --accent-hover: #dd2b0f;
-  --accent-text: #ae1800;        /* the accent as words on the page ground */
-  --accent-tint: #fff2ef;
-  --danger: #8c1c14;
-  --danger-tint: #f7e7e4;
+  --accent-hover: #4338ca;
+  --accent-text: #4338ca;        /* the accent as words on the page ground */
+  --accent-tint: #eef0ff;
+  --danger: #b42318;
+  --danger-tint: #fdeceb;
   --ok: #1f7a4d;
   --warn: #8a5a00;               /* worth knowing, not a fault */
-  --bar-bg: rgba(243,242,242,.92);
-  --btn-hover: #e0dcdc;
+  --bar-bg: rgba(244,245,250,.88);
+  --btn-hover: #e6e9f4;
   --input-bg: #ffffff;
-  /* Translucent overlays: black over a light page, white over a dark one, so
+  --shadow: 0 1px 2px rgba(29,36,51,.06), 0 6px 18px rgba(29,36,51,.06);
+  --radius: 18px;                /* cards; smaller parts take a fraction of it */
+  /* Translucent overlays: dark over a light page, white over a dark one, so
      one rule works in both. */
-  --tint: rgba(32,30,29,.05);
-  --tint-2: rgba(32,30,29,.09);
-  --tint-3: rgba(32,30,29,.24);
-  --scrim: rgba(32,30,29,.45);
+  --tint: rgba(29,36,51,.05);
+  --tint-2: rgba(29,36,51,.09);
+  --tint-3: rgba(29,36,51,.24);
+  --scrim: rgba(29,36,51,.45);
   /* A photograph is judged against a neutral dark ground in both themes, the
-     way it would be in a frame — a letterboxed picture floating on white
+     way it would be in a frame -- a letterboxed picture floating on white
      reads as a broken layout. */
-  --stage-bg: #171514;
+  --stage-bg: #171a24;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #171514;
-  --panel: #201e1d;
-  --panel-2: #2b2827;
-  --line: #3b3736;
-  --rule: #efebe8;
-  --text: #f1eeec;
-  --muted: #b3adaa;
-  --faint: #8a8481;
-  --accent: #ff5a3c;
-  --accent-ink: #1a0704;
-  --accent-hover: #ff7c63;
-  --accent-text: #ff8b74;
-  --accent-tint: #2b1611;
-  --danger: #ff8177;
-  --danger-tint: #331b18;
+  --bg: #0e1018;
+  --panel: #181b27;
+  --panel-2: #222637;
+  --line: #3a4056;
+  --rule: #262a3a;
+  --text: #e8eaf5;
+  --muted: #9097b0;
+  --faint: #7f869f;
+  --accent: #8f8aff;
+  --accent-ink: #0e1018;
+  --accent-hover: #a5a1ff;
+  --accent-text: #aeaaff;
+  --accent-tint: #22244a;
+  --danger: #ff8d84;
+  --danger-tint: #3a1d22;
   --ok: #49c98a;
   --warn: #e0a33a;
-  --bar-bg: rgba(23,21,20,.92);
-  --btn-hover: #332f2e;
-  --input-bg: #131110;
+  --bar-bg: rgba(14,16,24,.88);
+  --btn-hover: #2a2f45;
+  --input-bg: #12141d;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
   --tint: rgba(255,255,255,.07);
   --tint-2: rgba(255,255,255,.11);
   --tint-3: rgba(255,255,255,.26);
   --scrim: rgba(0,0,0,.6);
-  --stage-bg: #0c0b0a;
+  --stage-bg: #080a10;
 }
 
 /* If the stamping script never runs — scripting off, a stale cached page —
@@ -106,16 +107,17 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --bg: #171514; --panel: #201e1d; --panel-2: #2b2827; --line: #3b3736;
-    --rule: #efebe8; --text: #f1eeec; --muted: #b3adaa; --faint: #8a8481;
-    --accent: #ff5a3c; --accent-ink: #1a0704; --accent-hover: #ff7c63;
-    --accent-text: #ff8b74; --accent-tint: #2b1611;
-    --danger: #ff8177; --danger-tint: #331b18; --ok: #49c98a;
+    --bg: #0e1018; --panel: #181b27; --panel-2: #222637; --line: #3a4056;
+    --rule: #262a3a; --text: #e8eaf5; --muted: #9097b0; --faint: #7f869f;
+    --accent: #8f8aff; --accent-ink: #0e1018; --accent-hover: #a5a1ff;
+    --accent-text: #aeaaff; --accent-tint: #22244a;
+    --danger: #ff8d84; --danger-tint: #3a1d22; --ok: #49c98a;
     --warn: #e0a33a;
-    --bar-bg: rgba(23,21,20,.92); --btn-hover: #332f2e; --input-bg: #131110;
+    --bar-bg: rgba(14,16,24,.88); --btn-hover: #2a2f45; --input-bg: #12141d;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
     --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.11);
     --tint-3: rgba(255,255,255,.26); --scrim: rgba(0,0,0,.6);
-    --stage-bg: #0c0b0a;
+    --stage-bg: #080a10;
   }
 }
 * { box-sizing: border-box; }
@@ -127,13 +129,13 @@ html, body { margin: 0; padding: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.55 "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+  font: 15px/1.55 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
         Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   padding-bottom: env(safe-area-inset-bottom);
 }
 h1, h2, h3 {
-  font-weight: 800; line-height: 1.12; letter-spacing: -0.015em; margin: 0;
+  font-weight: 700; line-height: 1.12; letter-spacing: -0.015em; margin: 0;
 }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { color: var(--accent); }
@@ -157,27 +159,27 @@ a:hover { color: var(--accent); }
   padding: 12px clamp(16px, 4vw, 32px);
   background: var(--bar-bg);
   backdrop-filter: blur(12px);
-  border-bottom: 2px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
 }
 .brand { display: flex; align-items: baseline; gap: 10px; font-size: 16px; min-width: 0; }
-.brand strong { font-weight: 800; letter-spacing: -0.02em; }
+.brand strong { font-weight: 700; letter-spacing: -0.02em; }
 .brand .muted { font-size: 12px; white-space: nowrap; }
-/* Square, not round: the page has no curves anywhere else either. */
-.dot { width: 8px; height: 8px; background: var(--danger); transition: background .3s;
+/* Round, like everything else on the page. */
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); transition: background .3s;
        align-self: center; }
 .dot.on { background: var(--ok); }
 .tabs { display: flex; align-items: center; gap: 2px; }
 .tab {
   background: none; border: 0; border-bottom: 2px solid transparent;
   color: var(--muted); font: inherit; font-size: 14px;
-  padding: 6px 12px 4px; cursor: pointer; border-radius: 0;
+  padding: 6px 12px 4px; cursor: pointer; border-radius: calc(var(--radius) * .67);
 }
 .tab:hover { color: var(--text); }
 .tab.is-active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 #theme {
   font: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
   background: var(--panel); border: 1px solid var(--line);
-  border-radius: 0; padding: 6px 8px; margin-left: 10px;
+  border-radius: calc(var(--radius) * .67); padding: 6px 8px; margin-left: 10px;
 }
 #theme:hover { color: var(--text); }
 
@@ -256,7 +258,7 @@ main { padding: clamp(16px, 4vw, 32px); max-width: 1280px; margin: 0 auto; }
 .btn {
   font: inherit; font-size: 14px; cursor: pointer;
   background: var(--panel); color: var(--text);
-  border: 1px solid var(--line); border-radius: 0;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67);
   padding: 9px 16px; transition: background .12s, border-color .12s, color .12s;
 }
 .btn:hover { background: var(--btn-hover); border-color: var(--tint-3); }
@@ -310,7 +312,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 18px; }
 .toolbar input, .toolbar select {
   font: inherit; font-size: 14px; background: var(--input-bg); color: var(--text);
-  border: 1px solid var(--line); border-radius: 0; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67); padding: 9px 12px;
 }
 .toolbar input { flex: 1 1 260px; }
 .grid {
@@ -388,7 +390,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 /* ---- the filter panel ---- */
 .filter {
   background: var(--panel); border: 1px solid var(--line);
-  border-top: 2px solid var(--rule);
+  border-top: 1px solid var(--rule);
   padding: 16px; margin: 0 0 20px;
 }
 .filter-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
@@ -430,7 +432,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .settings-tools input[type=search] {
   font: inherit; font-size: 14px; flex: 1 1 240px; max-width: 340px;
   background: var(--input-bg); color: var(--text);
-  border: 1px solid var(--line); border-radius: 0; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67); padding: 9px 12px;
 }
 .settings-tools .spacer { flex: 1 1 auto; }
 
@@ -440,7 +442,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 }
 .job {
   display: block; width: 100%; text-align: left; background: var(--panel);
-  border: 0; border-radius: 0; outline: 1px solid var(--line);
+  border: 0; border-radius: calc(var(--radius) * .67); outline: 1px solid var(--line);
   padding: 20px; cursor: pointer; color: inherit; font: inherit;
 }
 .job:hover { background: var(--accent-tint); }
@@ -448,7 +450,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   display: block; font-size: 10px; font-weight: 600; letter-spacing: .12em;
   text-transform: uppercase; color: var(--accent); margin-bottom: 8px;
 }
-.job-title { display: block; font-size: 19px; font-weight: 800;
+.job-title { display: block; font-size: 19px; font-weight: 700;
              letter-spacing: -0.015em; line-height: 1.15; margin-bottom: 10px; }
 .job-state { display: block; font-size: 13px; color: var(--muted); }
 .job-go { display: block; font-size: 13px; font-weight: 700;
@@ -459,7 +461,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
    bottom where it belongs. */
 .rare {
   display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
-  border-top: 2px solid var(--rule); margin-top: 32px; padding-top: 16px;
+  border-top: 1px solid var(--rule); margin-top: 32px; padding-top: 16px;
 }
 .rare-label { font-size: 13px; color: var(--muted); margin-right: auto; }
 #rare-links { display: flex; flex-wrap: wrap; gap: 8px 22px; }
@@ -500,7 +502,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   padding: 12px clamp(16px, 4vw, 32px)
            calc(12px + env(safe-area-inset-bottom));
   background: var(--bar-bg); backdrop-filter: blur(12px);
-  border-top: 2px solid var(--rule);
+  border-top: 1px solid var(--rule);
 }
 .save-bar .spacer { flex: 1 1 auto; }
 .save-bar .unsaved {
@@ -528,12 +530,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .sheet-backdrop[data-open] { display: flex; }
 .sheet {
   width: min(580px, 100%); background: var(--bg);
-  border-left: 2px solid var(--rule); overflow: auto;
+  border-left: 1px solid var(--rule); overflow: auto;
   display: flex; flex-direction: column;
 }
 .sheet-head {
   display: flex; align-items: flex-start; gap: 16px;
-  padding: 20px 22px 16px; border-bottom: 2px solid var(--rule);
+  padding: 20px 22px 16px; border-bottom: 1px solid var(--rule);
   position: sticky; top: 0; background: var(--bg); z-index: 1;
 }
 .sheet-head h2 { font-size: 24px; margin: 6px 0 0; }
@@ -548,7 +550,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   position: sticky; bottom: 0;
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
   padding: 14px 22px calc(16px + env(safe-area-inset-bottom));
-  background: var(--bg); border-top: 2px solid var(--rule);
+  background: var(--bg); border-top: 1px solid var(--rule);
 }
 .sheet-foot .spacer { flex: 1 1 auto; }
 .sheet-foot .note { font-size: 12.5px; flex: 1 1 100%; }
@@ -603,7 +605,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .field > label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
 .field input, .field select {
   width: 100%; font: inherit; font-size: 14px; background: var(--input-bg);
-  color: var(--text); border: 1px solid var(--line); border-radius: 0;
+  color: var(--text); border: 1px solid var(--line); border-radius: calc(var(--radius) * .67);
   padding: 8px 10px;
 }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
@@ -616,7 +618,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .field textarea {
   width: 100%; background: var(--input-bg); color: inherit; font: 12px/1.5 ui-monospace,
   SFMono-Regular, Menlo, monospace; border: 1px solid var(--line);
-  border-radius: 0; padding: 8px; resize: vertical;
+  border-radius: calc(var(--radius) * .67); padding: 8px; resize: vertical;
 }
 .field input.bad, .field textarea.bad { border-color: var(--danger); }
 
@@ -625,7 +627,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .tiers-text {
   width: 100%; min-height: 70px; background: var(--input-bg); color: inherit;
   font: 13px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
-  border: 1px solid var(--line); border-radius: 0; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67); padding: 8px 10px;
   resize: vertical;
 }
 .tiers-preview {
@@ -641,7 +643,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .tiers-chips button {
   font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
   background: none; color: var(--muted); cursor: pointer;
-  border: 1px solid var(--line); border-radius: 0; padding: 2px 8px;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67); padding: 2px 8px;
 }
 .tiers-chips button:hover { color: var(--text); border-color: var(--tint-3); }
 /* Keys the address being previewed actually carries — the ones worth using. */
@@ -665,7 +667,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .badge-restart {
   margin-left: 8px; font-size: 9px; font-weight: 600; letter-spacing: .1em;
   text-transform: uppercase; color: var(--muted);
-  border: 1px solid var(--line); border-radius: 0; padding: 2px 5px;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) * .67); padding: 2px 5px;
 }
 label.inline { display: flex; align-items: center; gap: 6px; font-size: 13px;
                color: var(--muted); white-space: nowrap; }
@@ -694,7 +696,7 @@ label.inline input { width: auto; accent-color: var(--accent); }
 .caption-list input[type=checkbox] { width: auto; accent-color: var(--accent); }
 .caption-list button {
   background: none; border: 1px solid var(--line); color: var(--muted);
-  border-radius: 0; width: 26px; height: 24px; cursor: pointer; line-height: 1;
+  border-radius: calc(var(--radius) * .67); width: 26px; height: 24px; cursor: pointer; line-height: 1;
 }
 .caption-list button:hover { color: inherit; border-color: var(--tint-3); }
 pre { white-space: pre-wrap; font-size: 12.5px; }
@@ -709,7 +711,7 @@ pre { white-space: pre-wrap; font-size: 12.5px; }
   .save-bar .btn { flex: 1 1 auto; font-size: 13px; padding: 8px 10px; }
   .save-bar .spacer { display: none; }
   .save-bar #saved { flex: 1 1 100%; text-align: left; font-size: 11.5px; }
-  .sheet { border-left: 0; border-top: 2px solid var(--rule); }
+  .sheet { border-left: 0; border-top: 1px solid var(--rule); }
 }
 
 /* --- the Removed tab's two new pieces ---------------------------------- */
@@ -754,3 +756,85 @@ pre { white-space: pre-wrap; font-size: 12.5px; }
 /* ---- library paging ---- */
 .library-count { font-size: 12.5px; margin: 0 0 10px; }
 .more { text-align: center; margin: 16px 0 0; }
+
+/* ---- the soft look ----------------------------------------------------
+   Everything above lays the page out; this is the part that makes it soft.
+   It sits last on purpose, so the rounding, the spacing between cards and the
+   pill-shaped tabs can be read, and changed, in one place. */
+:root { --r-sm: calc(var(--radius) * .67); --r-xs: calc(var(--radius) * .44); }
+.btn, .toolbar input, .toolbar select, .settings-tools input[type=search],
+.field input, .field select, .field textarea, .tiers-text, #theme { border-radius: 999px; }
+.field textarea, .tiers-text { border-radius: var(--r-sm); }
+.btn { padding: 9px 18px; }
+.chips li, .pill, .badge-restart, .badge-live, .tiers-chips button { border-radius: 999px; }
+.tabs { gap: 4px; background: var(--tint); padding: 4px; border-radius: 999px; }
+.tab { border: 0; border-radius: 999px; padding: 7px 16px; }
+.tab.is-active { background: var(--panel); box-shadow: var(--shadow); color: var(--text); }
+.bar { border-bottom: 1px solid var(--rule); }
+.page-head h1 { font-size: clamp(24px, 3.6vw, 32px); }
+h2 { font-size: 19px; }
+.stats { gap: 12px; margin: 29px 0 0; }
+.stats div { border-radius: var(--r-sm); outline: 0; border: 1px solid var(--rule);
+             box-shadow: var(--shadow); padding: 14px 16px; }
+.grid, .removed, .jobs { gap: 14px; margin: 0; }
+.card, .removal, .job, .panel { border-radius: var(--radius); outline: 0;
+                                box-shadow: var(--shadow); }
+.card { border: 1px solid var(--rule); }
+.job { background: var(--panel); border: 1px solid var(--rule); }
+.job:hover { border-color: var(--line); }
+.removal { background: var(--panel); border: 1px solid var(--rule); overflow: hidden; }
+.panel { border: 1px solid var(--rule); }
+.stage, .stage img { border-radius: var(--radius); }
+.stage { overflow: hidden; box-shadow: var(--shadow); }
+.filter { border-top: 0; border: 1px solid var(--rule); border-radius: var(--radius);
+          background: var(--panel); box-shadow: var(--shadow); }
+.rare { border-top: 1px solid var(--rule); }
+.save-bar { border-top: 1px solid var(--rule); }
+.sheet { border-left: 1px solid var(--rule); border-radius: var(--radius) 0 0 var(--radius);
+         box-shadow: var(--shadow); }
+.sheet-head, .sheet-foot { border-color: var(--rule); }
+.sheet-body .field { border-radius: var(--r-sm); }
+:root[data-theme="dark"] .tab.is-active { background: var(--panel-2); }
+.notice, .update-command, .update-log { border-radius: var(--r-sm); }
+.caption-list li { border-radius: var(--r-xs); }
+@media (max-width: 640px) {
+  .sheet { border-radius: var(--radius) var(--radius) 0 0; }
+  .tabs { order: 3; width: 100%; justify-content: space-between; }
+  .tab { flex: 1; text-align: center; padding-inline: 8px; }
+}
+
+/* ---- plain editors: schedules, buttons, keys ------------------------- */
+.editor { display: grid; gap: 10px; margin-top: 6px; }
+.ed-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px;
+          padding: 12px 14px; background: var(--tint); border-radius: var(--r-sm); }
+.ed-row label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ed-row input, .ed-row select { font: inherit; font-size: 14px; color: var(--text);
+  background: var(--input-bg); border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; }
+.ed-row input[type=range] { padding: 0; border: 0; background: none; width: 160px; }
+.ed-level { display: flex; align-items: center; gap: 8px; }
+.ed-level output { min-width: 3ch; font-variant-numeric: tabular-nums; color: var(--text); }
+.ed-remove { margin-left: auto; font: inherit; font-size: 13px; cursor: pointer;
+  background: none; border: 0; color: var(--danger); padding: 6px 8px; border-radius: 999px; }
+.ed-remove:hover { background: var(--danger-tint); }
+.ed-add { justify-self: start; }
+.ed-empty, .ed-hint { margin: 0; color: var(--muted); font-size: 13px; }
+.ed-keyrow { align-items: center; }
+.ed-keyrow select[data-pick] { flex: 0 0 150px; }
+.field { border-radius: var(--r-sm); }
+.ed-name { flex: 0 0 190px; font-weight: 600; font-size: 14px; }
+.ed-keys { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 160px; }
+.ed-key { display: inline-flex; align-items: center; gap: 4px; font-size: 13px;
+  background: var(--accent-tint); color: var(--accent-text); border-radius: 999px; padding: 3px 4px 3px 11px; }
+.ed-key button { font: inherit; line-height: 1; cursor: pointer; border: 0; background: none;
+  color: inherit; width: 20px; height: 20px; border-radius: 50%; }
+.ed-key button:hover { background: var(--tint-2); }
+
+/* The name a setting has in the config file is for people who edit that file;
+   everyone else gets one quiet word instead of a line of code under every
+   control. */
+.keydetails { margin-top: 4px; }
+.keydetails summary { display: inline; cursor: pointer; font-size: 11px; color: var(--faint);
+                      list-style: none; }
+.keydetails summary::-webkit-details-marker { display: none; }
+.keydetails summary:hover { color: var(--text); }
+.keydetails[open] summary { display: none; }

@@ -2,6 +2,16 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.31.0",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "text": "A softer web interface, light and dark, with plain editors for schedules",
+     "issues": []
+    }
+   ]
+  },
+  {
    "version": "3.30.1",
    "date": "2026-12-15",
    "items": [

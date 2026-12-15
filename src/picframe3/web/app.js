@@ -1031,6 +1031,7 @@ function drawSettings() {
   form.querySelectorAll("[data-key]").forEach(wireControl);
   form.querySelectorAll("[data-pick-list]").forEach(wirePickList);
   form.querySelectorAll("[data-tiers]").forEach(wireTiers);
+  form.querySelectorAll("[data-editor]").forEach(wireEditor);
 }
 
 /* ---- one job's sheet ----------------------------------------------------
@@ -1064,6 +1065,7 @@ function drawSheet(name) {
   form.querySelectorAll("[data-key]").forEach(wireControl);
   form.querySelectorAll("[data-pick-list]").forEach(wirePickList);
   form.querySelectorAll("[data-tiers]").forEach(wireTiers);
+  form.querySelectorAll("[data-editor]").forEach(wireEditor);
 
   // What this job leaves behind in its own section, said as a number so it is
   // clear the card is a shortcut and not the whole truth.
@@ -1439,6 +1441,7 @@ function fieldControl(f) {
   const wrap = document.createElement("div");
   wrap.className = "field";
   const wide = ["pick", "pick-string", "json", "tiers"].includes(f.kind);
+  const plain = f.kind === "json" && f.key in EDITORS;
   if (wide) wrap.classList.add("field-wide");
 
   let control;
@@ -1506,6 +1509,7 @@ function fieldControl(f) {
                 `placeholder="${f.nullable ? "empty = automatic" : "comma separated"}">`;
       break;
     case "json":
+      if (plain) { control = editorBox(f); break; }
       control = `<textarea rows="${jsonRows(f.value)}" data-key="${escapeHtml(f.key)}" ` +
                 `data-kind="json" spellcheck="false">` +
                 `${escapeHtml(JSON.stringify(f.value ?? null, null, 1))}</textarea>`;
@@ -1525,8 +1529,241 @@ function fieldControl(f) {
   wrap.innerHTML = `<label>${escapeHtml(f.label)}${badge}</label>` +
                    (explainFirst ? note : "") + control +
                    (explainFirst ? "" : note) +
-                   `<div class="hint key">${f.key}</div>`;
+                   `<details class="keydetails"><summary>Details</summary>` +
+                   `<div class="hint key">${f.key}</div></details>`;
   return wrap;
+}
+
+/* ---- plain editors for the settings that are really lists ----------------
+   The sleep schedule, the dimming schedule, the push buttons and the keyboard
+   keys are dictionaries in the config file.  Nobody should have to read one to
+   turn the screen off at night, so each gets rows with a day, a time, a pin or
+   a key instead of braces.  What reaches the frame is the same dictionary the
+   config file holds; only the way of typing it has changed. */
+const DAY_CHOICES = [
+  ["all", "Every day"], ["weekday", "Weekdays"], ["weekend", "Weekends"],
+  ["monday", "Monday"], ["tuesday", "Tuesday"], ["wednesday", "Wednesday"],
+  ["thursday", "Thursday"], ["friday", "Friday"], ["saturday", "Saturday"],
+  ["sunday", "Sunday"],
+];
+const DAY_ALIASES = { daily: "all", "*": "all" };
+const ACTION_CHOICES = [
+  ["next", "Next picture"], ["previous", "Previous picture"],
+  ["pause", "Pause or resume"], ["display_toggle", "Screen on or off"],
+  ["info_toggle", "Show or hide the caption"], ["clock_toggle", "Show or hide the clock"],
+  ["delete", "Remove the picture"], ["quit", "Quit"],
+];
+const ACTION_LABELS = Object.fromEntries(ACTION_CHOICES);
+const KEY_CHOICES = (() => {
+  const named = [
+    ["KEY_RIGHT", "Right arrow"], ["KEY_LEFT", "Left arrow"], ["KEY_UP", "Up arrow"],
+    ["KEY_DOWN", "Down arrow"], ["KEY_SPACE", "Space"], ["KEY_ENTER", "Enter"],
+    ["KEY_ESC", "Esc"], ["KEY_TAB", "Tab"], ["KEY_BACKSPACE", "Backspace"],
+    ["KEY_DELETE", "Delete"], ["KEY_HOME", "Home"], ["KEY_END", "End"],
+    ["KEY_PAGEUP", "Page up"], ["KEY_PAGEDOWN", "Page down"],
+    ["KEY_NEXTSONG", "Media: next"], ["KEY_PREVIOUSSONG", "Media: previous"],
+    ["KEY_PLAYPAUSE", "Media: play/pause"],
+  ];
+  const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].map((c) => [`KEY_${c}`, c]);
+  const fkeys = Array.from({ length: 12 }, (_, i) => [`KEY_F${i + 1}`, `F${i + 1}`]);
+  return named.concat(letters, fkeys);
+})();
+const KEY_LABELS = Object.fromEntries(KEY_CHOICES);
+const keyLabel = (k) => KEY_LABELS[k] || k;
+
+const choiceOptions = (choices, current) => {
+  const list = choices.some(([v]) => v === current) ? choices : choices.concat([[current, current]]);
+  return list.map(([v, l]) => `<option value="${escapeHtml(v)}"` +
+    `${v === current ? " selected" : ""}>${escapeHtml(l)}</option>`).join("");
+};
+const removeButton = () =>
+  `<button type="button" class="ed-remove" data-remove>Remove</button>`;
+const RANGE = /^(\d\d:\d\d)-(\d\d:\d\d)$/;
+
+const EDITORS = {
+  "power.schedule": {
+    rows(value) {
+      const rows = [];
+      for (const [day, list] of Object.entries(value || {})) {
+        for (const item of [].concat(list)) {
+          const m = RANGE.exec(String(item));
+          rows.push({ day: DAY_ALIASES[day] || day, from: m ? m[1] : "22:30", to: m ? m[2] : "07:00" });
+        }
+      }
+      return rows;
+    },
+    html(value) {
+      const rows = this.rows(value);
+      return (rows.length ? rows.map((r) => `<div class="ed-row">
+        <label>Days <select data-w="day">${choiceOptions(DAY_CHOICES, r.day)}</select></label>
+        <label>Off from <input data-w="from" type="time" value="${r.from}"></label>
+        <label>until <input data-w="to" type="time" value="${r.to}"></label>
+        ${removeButton()}</div>`).join("")
+        : `<p class="ed-empty">The screen never goes off by itself.</p>`) +
+        `<button type="button" class="btn ed-add" data-add>Add a time</button>`;
+    },
+    read(box) {
+      const out = {};
+      box.querySelectorAll(".ed-row").forEach((row) => {
+        const day = row.querySelector('[data-w="day"]').value;
+        const from = row.querySelector('[data-w="from"]').value;
+        const to = row.querySelector('[data-w="to"]').value;
+        if (from && to) (out[day] = out[day] || []).push(`${from}-${to}`);
+      });
+      return out;
+    },
+    add(value) {
+      const out = JSON.parse(JSON.stringify(value || {}));
+      out.all = [].concat(out.all || [], "22:30-07:00");
+      return out;
+    },
+  },
+  "power.dim_schedule": {
+    rows(value) {
+      return Object.entries(value || {}).map(([range, level]) => {
+        const m = RANGE.exec(range);
+        return { from: m ? m[1] : "19:00", to: m ? m[2] : "22:30",
+                 level: Math.round(Number(level) * 100) || 45 };
+      });
+    },
+    html(value) {
+      const rows = this.rows(value);
+      return (rows.length ? rows.map((r) => `<div class="ed-row">
+        <label>Dim from <input data-w="from" type="time" value="${r.from}"></label>
+        <label>until <input data-w="to" type="time" value="${r.to}"></label>
+        <label class="ed-wide">Brightness
+          <span class="ed-level"><input data-w="level" type="range" min="5" max="100" step="5"
+            value="${r.level}"><output>${r.level}%</output></span></label>
+        ${removeButton()}</div>`).join("")
+        : `<p class="ed-empty">The screen is never dimmed.</p>`) +
+        `<button type="button" class="btn ed-add" data-add>Add a time</button>`;
+    },
+    read(box) {
+      const out = {};
+      box.querySelectorAll(".ed-row").forEach((row) => {
+        const from = row.querySelector('[data-w="from"]').value;
+        const to = row.querySelector('[data-w="to"]').value;
+        const level = Number(row.querySelector('[data-w="level"]').value);
+        if (from && to) out[`${from}-${to}`] = Math.round(level) / 100;
+      });
+      return out;
+    },
+    add(value) {
+      const out = JSON.parse(JSON.stringify(value || {}));
+      out["19:00-22:30" in out ? "21:00-23:00" : "19:00-22:30"] = 0.45;
+      return out;
+    },
+  },
+  "input.gpio_buttons": {
+    rows(value) { return Object.entries(value || {}).map(([action, pin]) => ({ action, pin })); },
+    html(value) {
+      const rows = this.rows(value);
+      const free = ACTION_CHOICES.some(([a]) => !(a in (value || {})));
+      return (rows.length ? rows.map((r) => `<div class="ed-row">
+        <label>Button for <select data-w="action">${choiceOptions(ACTION_CHOICES, r.action)}</select></label>
+        <label>is wired to pin <input data-w="pin" type="number" min="0" max="40" step="1"
+          value="${escapeHtml(r.pin)}"></label>${removeButton()}</div>`).join("")
+        : `<p class="ed-empty">No push buttons are wired to the frame.</p>`) +
+        `<button type="button" class="btn ed-add" data-add${free ? "" : " disabled"}>Add a button</button>`;
+    },
+    read(box) {
+      const out = {};
+      box.querySelectorAll(".ed-row").forEach((row) => {
+        const action = row.querySelector('[data-w="action"]').value;
+        const pin = row.querySelector('[data-w="pin"]').value;
+        if (pin !== "") out[action] = Math.round(Number(pin));
+      });
+      return out;
+    },
+    add(value) {
+      const out = { ...(value || {}) };
+      const action = ACTION_CHOICES.map(([a]) => a).find((a) => !(a in out));
+      const used = new Set(Object.values(out).map(Number));
+      const pin = [17, 27, 22, 23, 24, 25, 5, 6, 12, 13, 16, 19, 20, 21, 26]
+        .find((p) => !used.has(p)) ?? 17;
+      if (action) out[action] = pin;
+      return out;
+    },
+  },
+  "input.keymap": {
+    html(value) {
+      const map = value || {};
+      const actions = ACTION_CHOICES.map(([a]) => a).concat(Object.keys(map).filter((a) => !(a in ACTION_LABELS)));
+      return `<p class="ed-hint">Each action can have several keys. Pick one from the list to add it.</p>` +
+        actions.map((action) => {
+          const keys = map[action] || [];
+          return `<div class="ed-row ed-keyrow" data-action="${escapeHtml(action)}">
+            <span class="ed-name">${escapeHtml(ACTION_LABELS[action] || action)}</span>
+            <span class="ed-keys">${keys.length ? keys.map((k) => `<span class="ed-key">${escapeHtml(keyLabel(k))}
+              <button type="button" data-drop="${escapeHtml(k)}" aria-label="Remove ${escapeHtml(keyLabel(k))}">×</button></span>`).join("")
+              : `<span class="muted">no key</span>`}</span>
+            <select data-pick aria-label="Add a key for ${escapeHtml(ACTION_LABELS[action] || action)}">
+              <option value="">Add a key…</option>
+              ${KEY_CHOICES.filter(([k]) => !keys.includes(k)).map(([k, l]) =>
+                `<option value="${k}">${escapeHtml(l)}</option>`).join("")}
+            </select></div>`;
+        }).join("");
+    },
+  },
+};
+
+function editorBox(f) {
+  return `<div class="editor" data-editor data-key="${escapeHtml(f.key)}" data-kind="list"></div>`;
+}
+
+function wireEditor(box) {
+  const key = box.dataset.key;
+  const ed = EDITORS[key];
+  const field = fieldsByKey()[key];
+  let value = JSON.parse(JSON.stringify(field ? field.value || {} : {}));
+  const draw = () => { box.innerHTML = ed.html(value); };
+  const commit = () => {
+    send("set_config", { key, value });
+    unsaved(key);
+  };
+  draw();
+
+  box.oninput = (e) => {
+    // A slider shows its number while it moves; the frame hears about it when
+    // it stops.
+    if (e.target.type === "range") e.target.nextElementSibling.textContent = `${e.target.value}%`;
+  };
+  box.onchange = (e) => {
+    const t = e.target;
+    if (t.matches("[data-pick]")) {
+      if (!t.value) return;
+      const row = t.closest("[data-action]");
+      const act = row.dataset.action;
+      value = { ...value, [act]: [...(value[act] || []), t.value] };
+      draw(); commit(); return;
+    }
+    if (!t.matches("[data-w]") || !ed.read) return;
+    value = ed.read(box);
+    commit();
+    if (t.tagName === "SELECT") draw();
+  };
+  box.onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-add")) { value = ed.add(value); draw(); commit(); }
+    else if (b.hasAttribute("data-remove")) {
+      b.closest(".ed-row").remove();
+      value = ed.read(box); draw(); commit();
+    } else if (b.dataset.drop) {
+      const act = b.closest("[data-action]").dataset.action;
+      const left = (value[act] || []).filter((k) => k !== b.dataset.drop);
+      value = { ...value };
+      if (left.length) value[act] = left; else delete value[act];
+      draw(); commit();
+    }
+  };
+}
+
+/* What the status line says after a change.  It names the setting the way the
+   page does, not the way the config file does. */
+function unsaved(key) {
+  const f = fieldsByKey()[key];
+  $("#saved").textContent = `${f ? f.label : key} changed. Not saved yet.`;
 }
 
 /* ---- address tiers -------------------------------------------------------

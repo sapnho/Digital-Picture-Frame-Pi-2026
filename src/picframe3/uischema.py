@@ -259,7 +259,28 @@ NOTES = {
 }
 
 #: Labels where turning the field name into words is not good enough.
+# What the settings page says where the config file's own wording would be
+# jargon.  NOTES above is what docs/CONFIG.md prints, for someone reading the
+# file; these are the same settings explained for someone using the page, with
+# no braces, key names or YAML in them.
+UI_NOTES = {
+    "power.enabled": "Switch the sleep schedule on or off. Off keeps the screen on all day.",
+    "power.schedule": "When the screen turns itself off. A time may run past midnight, "
+                      "for example from 22:30 until 07:00.",
+    "power.dim_schedule": "When the screen gets dimmer instead of going off, and how "
+                          "bright it stays.",
+    "input.gpio_buttons": "Which pin on the Raspberry Pi each push button is wired to.",
+    "input.keymap": "Which key on a connected keyboard does what. A key set to "
+                    "\u201cPause or resume\u201d works as a switch: one press pauses, "
+                    "the next carries on.",
+}
+
 LABELS = {
+    "power.enabled": "Use a sleep schedule",
+    "power.schedule": "Screen off",
+    "power.dim_schedule": "Dimming",
+    "input.gpio_buttons": "Push buttons",
+    "input.keymap": "Keyboard keys",
     "fps_limit": "Frame rate limit",
     "kenburns": "Ken Burns pan and zoom",
     "kenburns_style": "Ken Burns movement",
@@ -1182,7 +1203,7 @@ def schema(config, extra_options: dict[str, Any] | None = None) -> dict[str, Any
                 "value": None if dotted in SECRETS else getattr(obj, f.name),
                 "is_set": bool(getattr(obj, f.name)) if dotted in SECRETS else None,
                 "default": None if dotted in SECRETS else default,
-                "note": NOTES.get(dotted, ""),
+                "note": UI_NOTES.get(dotted, NOTES.get(dotted, "")),
                 # A setting can have both: CHOICES is what the frame will
                 # *accept* (so a value typed into the config file or sent over
                 # MQTT is checked), a dynamic option list is how it should be

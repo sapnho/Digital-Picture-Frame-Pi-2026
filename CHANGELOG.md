@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.31.0 (2026-12-15)
+
+- A softer web interface, light and dark, with plain editors for schedules
+
 ## 3.30.1 (2026-12-15)
 
 - What's new goes back to the first version

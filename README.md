@@ -255,9 +255,9 @@ image file, which is also how the renderer is tested in CI.
 
 ## Licence
 
-MIT, as `picframe` is. The web interface sets its type in Archivo, carried in
-`src/picframe3/web/fonts/` under the SIL Open Font License 1.1 (`OFL.txt` sits
-beside it) so that the page needs nothing from the outside world.
+MIT, as `picframe` is. The web interface sets its type in Inter, carried in
+`src/picframe3/web/fonts/` under the SIL Open Font License 1.1 (`OFL-Inter.txt`
+sits beside it) so that the page needs nothing from the outside world.
 
 The design owes a great deal to Helge Erbe, Paddy Gaunt and Jeff Godfrey, whose
 work established what a good Pi picture frame does.
