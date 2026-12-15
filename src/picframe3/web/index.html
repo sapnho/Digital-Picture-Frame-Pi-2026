@@ -42,12 +42,18 @@
     <button class="tab" data-view="removed">Removed<span id="removed-badge"
             class="badge" hidden></span></button>
     <button class="tab" data-view="settings">Settings</button>
-    <select id="theme" title="Light or dark" aria-label="Theme">
+    <select id="theme" class="sr-only" title="Light or dark" aria-label="Theme">
       <option value="auto">Auto</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>
     </select>
   </nav>
+  <div class="looks" role="group" aria-label="Light or dark">
+    <span>Theme</span>
+    <button type="button" data-theme-pick="auto">Auto</button>
+    <button type="button" data-theme-pick="light">Light</button>
+    <button type="button" data-theme-pick="dark">Dark</button>
+  </div>
 </header>
 
 <main>
@@ -197,88 +203,67 @@
   <!-- Two ways in, one behind the other: nine jobs on the front, and the
        whole generated list a click away for everything they leave out. -->
   <section id="view-settings" class="view">
-    <div class="settings-layout">
-      <!-- Every section is one click away, wherever you are in the settings.
-           Built by app.js from the schema, so a section added to the config
-           appears here by itself. -->
-      <nav id="settings-side" class="side" aria-label="Settings sections"></nav>
-      <div class="settings-main">
-    <div id="restart-notice" class="notice" hidden>
-      <div>
-        <strong id="restart-headline"></strong>
-        <p id="restart-detail" class="muted"></p>
-      </div>
-      <button id="restart-now" class="btn btn-primary" type="button">Save &amp; restart</button>
-    </div>
+    <div class="cols">
+      <!-- The way round the settings: every job and section, with an icon, and
+           how many of its settings are waiting to be saved. -->
+      <aside class="side" aria-label="Jobs">
+        <div class="search"><label><span class="sr-only">Search settings</span>
+          <input id="q" type="search" placeholder="Search settings" autocomplete="off"></label></div>
+        <div class="jobs" id="jobs"></div>
+        <p class="side-foot"><button id="verbtn" class="linkish" type="button"></button></p>
+        <p class="side-foot"><button id="shutdown" class="linkish rare-danger" type="button"
+           title="Power the Pi off, so the plug can be pulled safely" hidden>Shut the frame down</button></p>
+      </aside>
 
-    <!-- One head at a time, and the tools sit under whichever it is, directly
-         above what they act on. -->
-    <div class="page-head" id="front-head">
-      <div>
-        <h1>What would you like to change?</h1>
-        <p class="lede">Every card shows what the frame is doing now. Open one
-          and you get only the settings that job needs.</p>
-      </div>
-    </div>
-
-    <div class="page-head" id="all-head" hidden>
-      <div>
-        <button id="settings-back" class="linkish" type="button">← All the jobs</button>
-        <h1 id="all-title">All settings</h1>
-        <p class="lede" id="all-lede"></p>
-      </div>
-    </div>
-
-    <div class="settings-tools">
-      <span class="spacer"></span>
-      <input id="settings-search" type="search" autocomplete="off"
-             placeholder="Search every setting…">
-      <label class="inline" id="settings-advanced-label" hidden>
-        <input id="settings-advanced" type="checkbox"> Show advanced</label>
-    </div>
-
-    <div id="settings-front">
-      <div id="jobs" class="jobs"></div>
-      <nav class="rare">
-        <span class="rare-label">Rarely needed</span>
-        <span id="rare-links"></span>
-        <!-- Down here rather than in the save bar on purpose: it is the one
-             button nothing on the network can undo. -->
-        <button id="shutdown" class="linkish rare-danger" type="button"
-                title="Power the Pi off, so the plug can be pulled safely"
-                hidden>Shut the frame down</button>
-      </nav>
-      <!-- Which picframe3 this is: the first thing to know before updating,
-           and the first thing asked in an issue. -->
-      <p class="frame-version"><span id="frame-version"></span><button
-         id="update-check" class="linkish" type="button" hidden>Look for an update</button>
-        <span id="update-check-said"></span><button id="whats-new"
-         class="linkish" type="button">What's new</button></p>
-      <!-- The history of every version, read from the changelog that ships
-           with the code; opened by the link above and fetched only then. -->
-      <div id="changelog" class="changelog" hidden></div>
-      <!-- Whether there is a newer picframe3, and how the last update went.
-           A quiet note here and nowhere else: no pop-up, nothing on the
-           frame's screen, nothing in Home Assistant. -->
-      <div id="update-note" class="update-note" hidden>
-        <p id="update-text"></p>
-        <p id="update-how" class="muted" hidden>Run this on the frame over SSH:</p>
-        <pre id="update-command" class="update-command" hidden></pre>
-        <div class="update-actions">
-          <button id="update-install" class="btn" type="button" hidden>Update now</button>
-          <button id="update-log" class="linkish" type="button" hidden>What happened?</button>
+      <div class="main" id="main-settings" tabindex="-1">
+        <div id="restart-notice" class="notice" hidden>
+          <div>
+            <strong id="restart-headline"></strong>
+            <p id="restart-detail" class="muted"></p>
+          </div>
+          <button id="restart-now" class="btn btn-primary" type="button">Save &amp; restart</button>
         </div>
-        <pre id="update-log-text" class="update-log" hidden></pre>
+        <div id="page"></div>
       </div>
+
+      <!-- What the settings do, drawn with the values on screen, and what is
+           still waiting to be written to the config file. -->
+      <aside class="prev" aria-label="Preview and unsaved changes">
+        <p class="lbl">On the frame now</p>
+        <div id="frame"><div id="screen"><div id="board"><div id="bgc" hidden aria-hidden="true"></div><div id="photo" aria-hidden="true"></div></div><div id="cap" hidden></div><div id="off" hidden>Screen off</div></div></div>
+        <p class="fnote" id="pnote"></p>
+        <div id="tlwrap"><div class="tl" id="tl" role="img" aria-label="Time per picture, with the fade at the end"></div><p class="fnote" id="tlnote"></p></div>
+        <div class="askrow"><button class="askbtn" id="ask" type="button" aria-pressed="false">Pretend someone pressed the info button</button><button class="askbtn" id="night" type="button" aria-pressed="false">Pretend it is 23:30</button></div>
+        <p class="lbl" style="margin-top:28px">Waiting to be saved</p>
+        <div class="diff" id="diff" aria-live="polite"></div>
+        <p class="rst" id="rst"></p>
+      </aside>
     </div>
 
-    <div id="settings-all" hidden>
-      <!-- What a section is doing, where it has more to say than its fields:
-           the assistants' page counts the AI tags here. -->
+    <!-- Parts that belong on one page each; app.js moves them into place. -->
+    <div id="stash" hidden>
+      <!-- Syncthing, the mailbox and the motion sensor say what they are
+           doing right now, above the settings of their own page. -->
+      <div id="sheet-extra" hidden></div>
       <section id="all-extra" class="settings-group" hidden></section>
-      <form id="settings"></form>
-    </div>
-
+      <div id="updates-panel" class="upd">
+        <p class="lbl" style="margin:0 0 8px">This frame</p>
+        <p class="upd-line"><strong id="frame-version"></strong>
+          <button id="update-check" class="linkish" type="button" hidden>Look for an update</button>
+          <span id="update-check-said" role="status"></span></p>
+        <h2 class="gh" id="release-head">Release history</h2>
+        <p class="fnote">Every version, newest first. Written from the commit messages and shipped with the frame, so it works without internet.</p>
+        <div id="changelog" class="changelog" hidden></div>
+        <div id="update-note" class="update-note" hidden>
+          <p id="update-text"></p>
+          <p id="update-how" class="muted" hidden>Run this on the frame over SSH:</p>
+          <pre id="update-command" class="update-command" hidden></pre>
+          <div class="update-actions">
+            <button id="update-install" class="btn" type="button" hidden>Update now</button>
+            <button id="update-log" class="linkish" type="button" hidden>What happened?</button>
+          </div>
+          <pre id="update-log-text" class="update-log" hidden></pre>
+        </div>
       </div>
     </div>
 
@@ -286,44 +271,16 @@
          should never make you scroll back to find the button that keeps what
          you just changed. -->
     <div class="save-bar is-clean">
-      <button id="save" class="btn btn-primary" type="button">Save to config file</button>
-      <button id="reload" class="btn" type="button">Reload from file</button>
-      <button id="restart" class="btn" type="button"
+      <button class="save" id="save" type="button">Save changes</button>
+      <button class="undo" id="reload" type="button"
+              title="Throw away what is not saved and read the config file again">Undo all</button>
+      <button class="undo" id="restart" type="button"
               title="Stop the frame and start it again">Restart the frame</button>
-      <span class="unsaved" id="save-state" hidden>Not yet in the config file</span>
-      <span class="spacer"></span>
-      <pre id="saved" class="muted"></pre>
+      <span class="msg" id="save-state" hidden><span class="sq" aria-hidden="true"></span>Waiting to be saved</span>
+      <span class="msg" id="saved" role="status"></span>
     </div>
   </section>
 </main>
-
-<!-- One sheet, filled from whichever job was opened. -->
-<div class="sheet-backdrop" id="sheet-backdrop">
-  <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-    <div class="sheet-head">
-      <div>
-        <span class="kicker" id="sheet-kicker"></span>
-        <h2 id="sheet-title">—</h2>
-        <p id="sheet-state"></p>
-      </div>
-      <button class="btn sheet-close" id="sheet-close" type="button">Close</button>
-    </div>
-    <div class="sheet-body">
-      <!-- A job that is about another program rather than about a setting
-           fills this in: Syncthing's card says what Syncthing is actually
-           doing, and offers the two or three things a settings page can
-           usefully do about it. -->
-      <div id="sheet-extra" hidden></div>
-      <div class="form" id="sheet-form"></div>
-    </div>
-    <a class="sheet-rest linkish" id="sheet-rest" href="#"></a>
-    <div class="sheet-foot is-clean">
-      <button class="btn btn-primary" id="sheet-save" type="button">Save to config file</button>
-      <span class="spacer"></span>
-      <span class="muted note" id="sheet-note"></span>
-    </div>
-  </aside>
-</div>
 
 <script src="app.js"></script>
 </body>
