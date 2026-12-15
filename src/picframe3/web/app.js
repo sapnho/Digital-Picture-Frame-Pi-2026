@@ -131,6 +131,12 @@ function render(next) {
   state = next;
   $("#live").classList.toggle("on", !!state.running);
   const d = state.display || {};
+  // The frame's own name, so that several frames (or tabs) can be told apart.
+  const brand = d.hostname || "Picture Frame";
+  if ($("#brand-name").textContent !== brand) {
+    $("#brand-name").textContent = brand;
+    document.title = d.hostname ? `${d.hostname} \u00b7 Picture Frame` : "Picture Frame";
+  }
   $("#display-info").textContent = d.width
     ? `${d.screen ? `Screen ${d.screen} · ` : ""}${d.width}×${d.height} · ${d.refresh_hz}Hz · ${d.backend}`
     : "";

@@ -290,3 +290,14 @@ def test_a_refused_upload_does_not_wake_the_scanner(client, frame, config):
     config.library.watch = False
     put(client, "a.txt", b"hello")
     assert sent == []
+
+
+def test_the_state_carries_the_frames_hostname_for_the_page_header(monkeypatch):
+    import socket
+
+    from picframe3.app import PicFrame
+    from picframe3.config import Config
+
+    monkeypatch.setattr(socket, "gethostname", lambda: "frame-wohnzimmer.local")
+    frame = PicFrame(Config())
+    assert frame.state().as_dict()["display"]["hostname"] == "frame-wohnzimmer"

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.35.2 (2026-12-15)
+
+- The page header shows the frame's hostname instead of Picture Frame ([#30](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/30))
+
 ## 3.35.1 (2026-12-15)
 
 - Save button shows progress; Library folder lists refresh after uploads and mail; Upload icon and hint; one clean arrow in drop-down lists ([#30](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/30))

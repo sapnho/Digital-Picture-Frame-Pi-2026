@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import shutil
+import socket
 import time
 from datetime import datetime
 from typing import Any
@@ -65,6 +66,7 @@ class PicFrame:
         self.config = config
         self.bus = Bus()
         self.started = time.monotonic()
+        self._hostname = socket.gethostname().split(".")[0]
         self._stop = asyncio.Event()
 
         self.backend = None
@@ -2046,6 +2048,9 @@ class PicFrame:
                 # one, and where the other one's page is.
                 "screen": screens.screen_number(),
                 "other_port": screens.other_port(self.config),
+                # What the web page puts in its header, so that several frames
+                # on one network can be told apart.
+                "hostname": self._hostname,
             },
             health=self.health.snapshot(),
             network=self.network.snapshot(),
