@@ -29,6 +29,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+from .. import upload as upload_module
 from ..config import HttpConfig
 from ..events import Action, Command
 from ..install import install_hint
@@ -272,9 +273,15 @@ class _LocalNetworkGuard:
 
     def __init__(self, app, *, max_body: int = MAX_BODY_BYTES,
                  allowed_hosts: set[str] | None = None,
-                 allowed_origins: list[str] | None = None):
+                 allowed_origins: list[str] | None = None,
+                 path_limits: dict | None = None):
         self.app = app
         self.max_body = max_body
+        #: Paths that may take a larger body than the rest, each with a
+        #: function that says how large *now* (the upload limit is a setting).
+        #: Nothing else about the guard changes for them: the Host and Origin
+        #: checks still apply in full.
+        self.path_limits = dict(path_limits or {})
         self.allowed_hosts = allowed_hosts or set()
         #: Sites named in `http.cors_origins`.  Without this the CORS policy
         #: was a setting that did nothing for anything that changes state: the
@@ -297,8 +304,12 @@ class _LocalNetworkGuard:
 
     def _refuse(self, scope: dict) -> tuple[int, str] | None:
         length = _header(scope, "content-length")
-        if length.isdigit() and int(length) > self.max_body:
-            return (413, f"the request body may not exceed {self.max_body} bytes")
+        limit = self.max_body
+        bigger = self.path_limits.get(scope.get("path", ""))
+        if bigger is not None:
+            limit = max(limit, int(bigger()))
+        if length.isdigit() and int(length) > limit:
+            return (413, f"the request body may not exceed {limit} bytes")
         if not length and "chunked" in _header(scope, "transfer-encoding").lower():
             # A chunked body announces no length, so the check above cannot see
             # it -- and Starlette buffers the whole thing before a handler runs.
@@ -346,6 +357,12 @@ class HttpServer:
         self._shot_task: asyncio.Task | None = None
         self._shot_data: bytes | None = None
         self._shot_at = 0.0
+        #: Two uploads at a time.  A third waits its turn, so a folder of a
+        #: thousand pictures does not mean a thousand files being written at
+        #: once on a Pi that is also drawing the slideshow.
+        self._upload_slots = asyncio.Semaphore(2)
+        #: What was uploaded since the frame started, by content.
+        self._uploaded: dict[str, str] = {}
         self.api = self._build()
 
     # ------------------------------------------------------------------
@@ -428,7 +445,9 @@ class HttpServer:
         # anything.
         api.add_middleware(_LocalNetworkGuard, max_body=MAX_BODY_BYTES,
                            allowed_hosts=self.allowed_hosts(),
-                           allowed_origins=origins)
+                           allowed_origins=origins,
+                           path_limits={"/api/upload":
+                                        lambda: upload_module.limit_bytes(self.app.config)})
 
         auth = self._auth_dependency()
         guard = [Depends(auth)] if auth else []
@@ -777,6 +796,23 @@ class HttpServer:
             except sync_module.SyncError as exc:
                 raise HTTPException(400, str(exc)) from exc
             return await _in_thread(sync_module.status, self.app.config)
+
+        # -- pictures dropped on the page ---------------------------------
+        @api.get("/api/upload", dependencies=guard)
+        async def upload_status():
+            """Whether uploads are on, where they go, how large a file may be."""
+            return upload_module.status(self.app.config)
+
+        @api.put("/api/upload", dependencies=guard)
+        async def upload_file(request: Request, name: str = Query(..., max_length=400),
+                              folder: str = Query("", max_length=1000)):
+            """One picture or video as the request body.  See picframe3.upload."""
+            async with self._upload_slots:
+                try:
+                    return await upload_module.receive(self.app, request, name, folder,
+                                                       self._uploaded)
+                except upload_module.UploadError as exc:
+                    raise HTTPException(exc.status, exc.message) from None
 
         # -- photographs by mail ----------------------------------------
         @api.get("/api/mail", dependencies=guard)

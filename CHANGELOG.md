@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.35.0 (2026-12-15)
+
+- Upload from the web page with drop and folders; one scrollbar in Settings; mail skips pictures the frame already has ([#30](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/30))
+
 ## 3.34.4 (2026-12-15)
 
 - Phones: all four tabs fit on one line, the save bar takes one row

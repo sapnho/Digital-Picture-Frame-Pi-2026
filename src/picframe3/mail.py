@@ -21,7 +21,9 @@ Three rules shape everything below:
   index, so the same mail is not fetched on every check.
 * **The same picture once.**  Every saved file's SHA-256 goes into the state
   file too, so a photograph forwarded twice, or a mailbox looked at afresh
-  after its UIDs were reset, does not put two copies on the wall.
+  after its UIDs were reset, does not put two copies on the wall.  A picture the
+  frame already has from somewhere else, Syncthing or the file share, is not
+  saved again either (see :func:`picframe3.intake.in_library`).
 
 Nothing here needs anything beyond the standard library: ``imaplib``,
 ``email`` and ``ssl``.  The check itself is a plain function, so the settings
@@ -36,7 +38,6 @@ import contextlib
 import email
 import email.policy
 import fcntl
-import hashlib
 import imaplib
 import io
 import json
@@ -55,6 +56,7 @@ from email.message import Message
 from email.utils import getaddresses, parsedate_to_datetime
 from typing import Any
 
+from . import intake
 from .media.metadata import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
 
 _log = logging.getLogger(__name__)
@@ -229,54 +231,19 @@ def target_folder(config: Any) -> str:
 
     Always inside the first picture folder, so a value of ``../../.ssh`` (from
     a typo or from somebody on the network) cannot make the frame write
-    anywhere else.
+    anywhere else.  The work is in :func:`picframe3.intake.resolve_folder`.
     """
-    folders = [f for f in (config.library.picture_folders or []) if str(f).strip()]
-    if not folders:
-        raise MailError("There is no picture folder to save the pictures in.")
-    base = os.path.realpath(os.path.expanduser(str(folders[0])))
-    wanted = str(config.mail.save_to or "").replace("\\", "/").strip().strip("/")
-    parts = [p for p in wanted.split("/") if p]
-    if any(p in (".", "..") or p.startswith(".") for p in parts):
-        raise MailError(f"“{config.mail.save_to}” cannot be used as the folder for "
-                        f"mailed pictures. Use a plain name such as Mail.")
-    path = os.path.join(base, *parts)
-    resolved = os.path.realpath(path)
-    if resolved != base and not resolved.startswith(base.rstrip("/") + os.sep):
-        raise MailError(f"The folder for mailed pictures leads outside {base}.")
-    return path
+    try:
+        return intake.resolve_folder(config, config.mail.save_to,
+                                     "mailed pictures", "Mail")
+    except intake.IntakeError as exc:
+        raise MailError(str(exc)) from None
 
 
 def state_path(config: Any) -> str:
     """The state file, beside the index wherever the index is kept."""
     database = os.path.expanduser(str(config.library.database))
     return os.path.join(os.path.dirname(database) or ".", STATE_NAME)
-
-
-def _clean_name(name: str) -> str:
-    """A file name from a mail, made safe to write.
-
-    Mail programs send names with folders in front, with control characters,
-    with a leading dot that would hide the file from the scanner, and
-    occasionally several hundred characters long.
-    """
-    name = name.replace("\\", "/").rsplit("/", 1)[-1]
-    name = "".join(ch for ch in name if ch.isprintable() and ch not in '<>:"|?*')
-    name = name.strip().lstrip(". ").strip()
-    stem, ext = os.path.splitext(name)
-    if len(stem) > 100:
-        stem = stem[:100].rstrip()
-    return (stem + ext.lower()) if stem else ""
-
-
-def _free_path(folder: str, basename: str) -> str:
-    destination = os.path.join(folder, basename)
-    stem, ext = os.path.splitext(basename)
-    n = 1
-    while os.path.exists(destination):
-        destination = os.path.join(folder, f"{stem}-{n}{ext}")
-        n += 1
-    return destination
 
 
 # --------------------------------------------------------------------------
@@ -302,7 +269,7 @@ def pictures_in(message: Message, *, include_videos: bool = True,
         if part.is_multipart():
             continue
         ctype = part.get_content_type()
-        name = _clean_name(part.get_filename() or "")
+        name = intake.clean_name(part.get_filename() or "")
         ext = os.path.splitext(name)[1].lower()
         if ext not in IMAGE_EXTENSIONS and ext not in VIDEO_EXTENSIONS:
             if not ctype.startswith(("image/", "video/")):
@@ -353,30 +320,6 @@ def _mail_date(message: Message) -> datetime:
         return stamp.astimezone() if stamp.tzinfo else stamp
     except (TypeError, ValueError, IndexError):
         return datetime.now()
-
-
-def _write(folder: str, name: str, data: bytes) -> str:
-    """Write one file so that nobody ever sees half of it.
-
-    Into a hidden name first (the scanner skips hidden files, and the
-    ``.part`` ending is not a picture to it in any case), then renamed, which
-    the watcher sees as one finished file arriving.
-    """
-    os.makedirs(folder, exist_ok=True)
-    final = _free_path(folder, name)
-    partial = os.path.join(folder, f".{os.path.basename(final)}.part")
-    try:
-        with open(partial, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(partial, 0o644)
-        os.replace(partial, final)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(partial)
-        raise
-    return final
 
 
 # --------------------------------------------------------------------------
@@ -671,11 +614,13 @@ def _take(imap: imaplib.IMAP4, uid: int, config: Any, entries: list[str],
         return False
     day = _mail_date(message).strftime("%Y-%m-%d")
     for picture in pictures:
-        digest = hashlib.sha256(picture.data).hexdigest()
-        if digest in known:
+        digest = intake.digest_of(picture.data)
+        # Once from the mailbox, and not when the frame has the same picture
+        # already from anywhere else (Syncthing, the file share, an upload).
+        if digest in known or intake.in_library(config, len(picture.data), digest):
             result.duplicates += 1
             continue
-        saved = _write(result.folder, f"{day} {picture.name}", picture.data)
+        saved = intake.write(result.folder, f"{day} {picture.name}", picture.data)
         known.add(digest)
         digests.append(digest)
         result.saved.append(saved)

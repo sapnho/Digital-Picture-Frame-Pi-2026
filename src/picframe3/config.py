@@ -283,6 +283,22 @@ class MailConfig:
 
 
 @dataclass
+class UploadConfig:
+    """Pictures dropped onto the settings page in a browser.
+
+    See :mod:`picframe3.upload`.  Off until somebody switches it on: it is
+    the one place where the network writes files onto the frame.
+    """
+
+    enabled: bool = False
+    #: Where the pictures go, inside the first picture folder.  A folder that
+    #: is dropped keeps its name as a subfolder of this one.
+    save_to: str = "Upload"
+    #: The largest single file taken, in megabytes.
+    max_file_mb: int = 500
+
+
+@dataclass
 class GeoConfig:
     enabled: bool = False
     contact: str = ""                     # required by the Nominatim usage policy
@@ -511,6 +527,7 @@ class Config:
     library: LibraryConfig = field(default_factory=LibraryConfig)
     sync: SyncConfig = field(default_factory=SyncConfig)
     mail: MailConfig = field(default_factory=MailConfig)
+    upload: UploadConfig = field(default_factory=UploadConfig)
     geo: GeoConfig = field(default_factory=GeoConfig)
     mqtt: MqttConfig = field(default_factory=MqttConfig)
     http: HttpConfig = field(default_factory=HttpConfig)

@@ -858,6 +858,15 @@ h2 { font-size: 19px; }
 
 .cols { display: grid; grid-template-columns: 250px minmax(0, 1fr) 340px; gap: 0; align-items: start; }
 .side, .prev { position: sticky; top: 64px; max-height: calc(100vh - 64px); overflow-y: auto; }
+/* The page already has a scrollbar.  The job list and the preview scroll too
+   when the window is short, but a second and third bar beside the first only
+   make the page look cramped (issue #30), so theirs stay out of sight: the
+   wheel and a finger still scroll them. */
+.side, .prev { scrollbar-width: none; overscroll-behavior: contain; }
+.side::-webkit-scrollbar, .prev::-webkit-scrollbar { display: none; }
+/* While a job's sheet is open the page behind it does not scroll, so there is
+   one bar, the sheet's, instead of two. */
+body:has(.sheet-backdrop[data-open]) { overflow: hidden; }
 .side { background: var(--panel-2); border-right: 1px solid var(--rule); padding: 20px 0;
         border-radius: var(--radius) 0 0 var(--radius); }
 .prev { background: var(--panel-2); border-left: 1px solid var(--rule); padding: 30px 26px;
@@ -957,7 +966,7 @@ h2 { font-size: 19px; }
           background: var(--panel); color: var(--text); }
 .askbtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .diff { font: 12.5px/1.9 ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--rule);
-        border-radius: var(--radius); padding: 14px; min-height: 56px; max-height: 340px; overflow: auto;
+        border-radius: var(--radius); padding: 14px; min-height: 56px;
         box-shadow: var(--shadow); }
 .diff .k { display: block; color: var(--muted); margin-top: 8px; }
 .diff .k:first-child { margin-top: 0; }
@@ -1058,4 +1067,58 @@ main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-r
   .save-bar .msg { flex: 1 1 100%; margin: 0; }
   .meta h1 { font-size: 24px; }
   .row .r { max-width: none; }
+}
+
+/* ---- Library: adding pictures from the browser (issue #30) ---- */
+.upload { margin: 0 0 20px; }
+.upload [hidden], .drop-veil[hidden] { display: none !important; }
+.upload-off { margin: 0; font-size: 13px; }
+.dropzone {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 12px 20px; padding: 18px 20px; background: var(--panel);
+  border: 2px dashed var(--line); border-radius: var(--radius);
+}
+.dz-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 280px; }
+.dz-text .muted { font-size: 13px; }
+.dz-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Covers the page while files are dragged over it.  It lets the pointer through
+   so that the drop is not caught by the veil itself, and the page below does
+   not flicker as the drag crosses from one element to the next. */
+.drop-veil {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
+  background: var(--scrim); pointer-events: none;
+}
+.drop-veil > div {
+  background: var(--panel); border: 2px dashed var(--accent); border-radius: var(--radius);
+  padding: 34px 44px; text-align: center; max-width: min(520px, 90vw);
+}
+.drop-veil strong { font-size: 18px; }
+.drop-veil p { margin: 8px 0 0; font-size: 13px; }
+.uplist {
+  margin-top: 14px; background: var(--panel); border: 1px solid var(--rule);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.uphead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+#upsummary { flex: 1 1 auto; font-size: 14px; font-weight: 600; min-width: 0; }
+#upitems { list-style: none; margin: 0; padding: 0; }
+#upitems:not(:empty) { border-top: 1px solid var(--rule); }
+#upitems li {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 14px; padding: 9px 16px 11px; font-size: 13px;
+  border-bottom: 1px solid var(--rule);
+}
+#upitems li:last-child { border-bottom: 0; }
+.up-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-size, .up-state { color: var(--muted); white-space: nowrap; }
+.up-bar { position: absolute; left: 16px; right: 16px; bottom: 4px; height: 3px;
+          border-radius: 999px; background: var(--tint); overflow: hidden; }
+.up-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+#upitems li.is-done .up-state { color: var(--ok); }
+#upitems li.is-done .up-bar, #upitems li.is-refused .up-bar { display: none; }
+#upitems li.is-refused { grid-template-columns: minmax(0, 1fr) auto; }
+#upitems li.is-refused .up-state { grid-column: 1 / -1; color: var(--danger); white-space: normal; }
+#upitems li.is-refused .up-size { display: none; }
+@media (max-width: 760px) {
+  .dropzone { padding: 14px; }
+  .dz-actions .btn { flex: 1 1 auto; }
 }

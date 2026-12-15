@@ -342,6 +342,27 @@ def test_the_same_picture_twice_is_saved_once(server, opener, config):
     assert "1 already on the frame" in result.summary()
 
 
+def test_a_picture_the_frame_has_from_elsewhere_is_not_saved_again(server, opener, config):
+    """Syncthing brought it first: the mail finds it in the library and skips it."""
+    from picframe3.library.db import Library
+
+    picture = jpeg((7, 77, 177))
+    folder = config.library.picture_folders[0]
+    existing = os.path.join(folder, "from-the-phone.jpg")
+    with open(existing, "wb") as fh:
+        fh.write(picture)
+    library = Library(config.library.database)
+    library.connect().execute(
+        "INSERT INTO files(path, folder, basename, ext, mtime, size, indexed_at) "
+        "VALUES (?, ?, ?, ?, 0, ?, 0)",
+        (existing, folder, "from-the-phone.jpg", ".jpg", len(picture)))
+    library.close()
+    server.mailbox.add(message(pictures=[("same.jpg", picture)]))
+    result = mail.check(config, opener=opener)
+    assert result.saved == [] and result.duplicates == 1
+    assert saved_names(config) == []
+
+
 def test_two_different_pictures_with_one_name_both_survive(server, opener, config):
     server.mailbox.add(message(pictures=[("IMG_0001.jpg", jpeg((1, 2, 3)))]))
     server.mailbox.add(message(pictures=[("IMG_0001.jpg", jpeg((200, 2, 3)))]))

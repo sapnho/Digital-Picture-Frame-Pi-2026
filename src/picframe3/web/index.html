@@ -100,6 +100,37 @@
   <!-- ------------------------------------------------------ Library -->
   <section id="view-library" class="view">
     <div class="page-head"><div><span class="kicker">Library</span><h1>All your pictures</h1></div></div>
+    <!-- Pictures and whole folders, dropped anywhere on the page or chosen with
+         a button.  Each file is a request of its own (PUT /api/upload), so the
+         list below can show how far each one is and carry on after a refusal.
+         Nothing is drawn until the frame says uploads are switched on. -->
+    <section class="upload" id="upload" aria-label="Add pictures to the frame">
+      <p class="muted upload-off" id="upload-off" hidden></p>
+      <div class="dropzone" id="dropzone" hidden>
+        <div class="dz-text">
+          <strong>Drop pictures or whole folders here</strong>
+          <span class="muted" id="dz-note"></span>
+        </div>
+        <div class="dz-actions">
+          <button class="btn btn-primary" id="pick-files" type="button">Choose pictures</button>
+          <button class="btn" id="pick-folder" type="button">Choose a folder</button>
+        </div>
+        <input id="file-input" type="file" multiple hidden>
+        <input id="folder-input" type="file" webkitdirectory hidden>
+      </div>
+      <div class="uplist" id="uplist" hidden>
+        <div class="uphead">
+          <span id="upsummary" role="status"></span>
+          <button class="btn" id="upstop" type="button">Stop</button>
+          <button class="btn" id="upclear" type="button">Clear</button>
+        </div>
+        <ul id="upitems"></ul>
+      </div>
+    </section>
+    <div class="drop-veil" id="drop-veil" hidden aria-hidden="true">
+      <div><strong id="veil-text"></strong><p class="muted" id="veil-note"></p></div>
+    </div>
+
     <!-- The filter is the frame, not the browser: everything here changes
          what goes on the wall, which is why it sits above the grid and says
          so in its heading. -->

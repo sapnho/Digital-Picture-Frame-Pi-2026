@@ -1966,6 +1966,15 @@ class PicFrame:
         if not self.config.library.watch:
             self.bus.submit(Command(Action.RESCAN, source="mail"))
 
+    def upload_arrived(self, paths: list[str]) -> None:
+        """A picture was uploaded from the web page (called on the loop).
+
+        The same as for mail: with the watcher on, inotify has seen it arrive;
+        without it the picture would wait for the next hourly rescan.
+        """
+        if not self.config.library.watch:
+            self.bus.submit(Command(Action.RESCAN, source="upload"))
+
     def _library_changed(self) -> None:
         if self.playlist is None:
             return

@@ -54,6 +54,8 @@ authentication as everything else — point any OpenAPI client at it.
 | GET | `/api/library/photo/{id}` | one record |
 | GET | `/api/library/photo/{id}/thumb` | JPEG thumbnail, cacheable |
 | GET | `/api/library/photo/{id}/file` | the original file |
+| GET | `/api/upload` | whether uploads from the web page are on, the folder they go to, the largest file, the endings taken |
+| PUT | `/api/upload?name=a.jpg&folder=Italy%202024` | one picture or video as the request body (`Content-Length` required). Off until `upload.enabled`; the size limit is `upload.max_file_mb` for this path only. Answers `{"status": "saved", "name", "size", "folder"}` or `{"status": "duplicate", "same_as"}`; a refusal is 403 (off), 411, 413 (too large), 415 (not a picture), 507 (disk) |
 | GET | `/api/removed?include_restored=&include_purged=&limit=` | the removal journal, newest first |
 | GET | `/api/removed/summary` | how many are in the deleted folder and what they weigh |
 | GET | `/api/removed/{stored_as}/thumb` | JPEG thumbnail of a removed picture |

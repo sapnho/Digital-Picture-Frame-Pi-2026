@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.35.0",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "text": "Upload from the web page with drop and folders; one scrollbar in Settings; mail skips pictures the frame already has (#30)",
+     "issues": [
+      30
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.34.4",
    "date": "2026-12-15",
    "items": [

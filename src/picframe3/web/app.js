@@ -24,7 +24,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("is-active"));
     tab.classList.add("is-active");
     $(`#view-${tab.dataset.view}`).classList.add("is-active");
-    if (tab.dataset.view === "library") loadLibrary();
+    if (tab.dataset.view === "library") { loadLibrary(); loadUploadInfo(); }
     if (tab.dataset.view === "removed") loadRemoved();
     if (tab.dataset.view === "settings") loadSettings();
   });
@@ -580,6 +580,282 @@ async function loadLibrary(more) {
     });
   }
 }
+
+/* --------------------------------------------------------------- upload */
+/* Pictures and folders dropped on the page, or chosen with a button, go to the
+   frame one file per request: PUT /api/upload with the file as the body.  That
+   is what gives each file its own progress and lets the rest carry on when one
+   is refused.  Two at a time -- the frame is also drawing a slideshow.  The
+   frame decides what is a picture, who may, and whether it is there already;
+   the page only keeps out what could never be one, such as .DS_Store, so a
+   dropped folder does not fill the list with refusals. */
+const UPLOAD_PARALLEL = 2;
+const UPLOAD_ROWS_KEPT = 50;
+let uploadInfo = null;
+let uploadInfoAt = 0;
+let uploadQueue = [];
+let uploadRunning = 0;
+let uploadActive = new Set();
+const uploadTotals = { saved: 0, duplicate: 0, refused: 0, skipped: 0, all: 0 };
+
+async function loadUploadInfo() {
+  try { uploadInfo = await api("/api/upload"); } catch { uploadInfo = null; }
+  uploadInfoAt = Date.now();
+  drawUploadBox();
+}
+const uploadOn = () => !!(uploadInfo && uploadInfo.enabled && !uploadInfo.error);
+const extOf = (name) => { const i = name.lastIndexOf("."); return i < 0 ? "" : name.slice(i).toLowerCase(); };
+const fmtMB = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10485760 ? 0 : 1)} MB`
+                                  : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+function drawUploadBox() {
+  const off = $("#upload-off");
+  const zone = $("#dropzone");
+  if (!uploadInfo) { off.hidden = true; zone.hidden = true; return; }
+  if (uploadInfo.enabled && uploadInfo.error) {
+    off.textContent = `Adding pictures from this page cannot be used: ${uploadInfo.error}`;
+    off.hidden = false; zone.hidden = true; return;
+  }
+  if (!uploadInfo.enabled) {
+    off.innerHTML = "Adding pictures from this page is switched off. " +
+      `<button class="linkish" id="upload-settings" type="button">Switch it on in Settings</button>`;
+    $("#upload-settings").onclick = () => {
+      document.querySelector('.tab[data-view="settings"]').click();
+      const q = $("#q");
+      q.value = "upload";
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    off.hidden = false; zone.hidden = true; return;
+  }
+  off.hidden = true; zone.hidden = false;
+  $("#dz-note").textContent =
+    `They go to ${uploadInfo.folder || "the picture folder"} on the frame, up to ` +
+    `${uploadInfo.max_file_mb} MB a file. Whatever the frame has already is left out.`;
+  $("#file-input").accept = "image/*," + (uploadInfo.videos ? "video/*," : "") + ".heic,.heif,.avif";
+}
+
+/* What was dropped, as {file, folder}.  The entries must be taken from the
+   event before anything is awaited: the browser empties it afterwards. */
+async function readEntry(entry, path, out) {
+  if (entry.isFile) {
+    const file = await new Promise((ok, no) => entry.file(ok, no)).catch(() => null);
+    if (file) out.push({ file, folder: path });
+  } else if (entry.isDirectory) {
+    const here = path ? `${path}/${entry.name}` : entry.name;
+    const reader = entry.createReader();
+    for (;;) {                       // readEntries hands out at most 100 at a time
+      const batch = await new Promise((ok, no) => reader.readEntries(ok, no)).catch(() => []);
+      if (!batch.length) break;
+      for (const child of batch) await readEntry(child, here, out);
+    }
+  }
+}
+async function collectDrop(dt) {
+  const out = [];
+  const entries = [];
+  for (const item of dt.items || []) {
+    const entry = item.kind === "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+    if (entry) entries.push(entry);
+  }
+  if (entries.length) { for (const entry of entries) await readEntry(entry, "", out); }
+  else for (const file of dt.files) out.push({ file, folder: "" });
+  return out;
+}
+
+function addUploads(found) {
+  if (!uploadOn() || !found.length) return;
+  const wanted = new Set(uploadInfo.extensions);
+  const limit = uploadInfo.max_file_mb * 1048576;
+  for (const { file, folder } of found) {
+    if (!wanted.has(extOf(file.name))) { uploadTotals.skipped++; continue; }
+    uploadTotals.all++;
+    const item = { file, folder, row: null, bar: null };
+    if (file.size === 0) { refuseUpload(item, "The file is empty."); continue; }
+    if (file.size > limit) {
+      refuseUpload(item, `${fmtMB(file.size)} is more than the ${uploadInfo.max_file_mb} MB the frame takes.`);
+      continue;
+    }
+    uploadQueue.push(item);
+  }
+  $("#uplist").hidden = false;
+  drawUploadSummary();
+  pumpUploads();
+}
+
+function uploadRow(item) {
+  if (item.row) return item.row;
+  const list = $("#upitems");
+  if (list.children.length >= UPLOAD_ROWS_KEPT && !item.active) return null;
+  const li = document.createElement("li");
+  const name = item.folder ? `${item.folder}/${item.file.name}` : item.file.name;
+  li.innerHTML = `<span class="up-name"></span><span class="up-size"></span>` +
+    `<span class="up-state"></span><span class="up-bar"><i></i></span>`;
+  li.querySelector(".up-name").textContent = name;
+  li.querySelector(".up-name").title = name;
+  li.querySelector(".up-size").textContent = fmtMB(item.file.size);
+  list.appendChild(li);
+  item.row = li;
+  item.bar = li.querySelector(".up-bar i");
+  return li;
+}
+function upState(item, text, cls) {
+  const li = uploadRow(item);
+  if (!li) return;
+  li.className = cls || "";
+  li.querySelector(".up-state").textContent = text;
+}
+function refuseUpload(item, message) {
+  uploadTotals.refused++;
+  upState(item, message, "is-refused");
+  drawUploadSummary();
+}
+function drawUploadSummary() {
+  const t = uploadTotals;
+  const finished = t.saved + t.duplicate + t.refused;
+  const busy = uploadRunning > 0 || uploadQueue.length > 0;
+  const bits = [];
+  if (busy) {
+    bits.push(`Sending ${Math.min(finished + 1, t.all)} of ${t.all}`);
+  }
+  const parts = [];
+  if (t.saved) parts.push(`${t.saved} new`);
+  if (t.duplicate) parts.push(`${t.duplicate} already on the frame`);
+  if (t.refused) parts.push(`${t.refused} not used`);
+  if (t.skipped) parts.push(`${t.skipped} other file${t.skipped === 1 ? "" : "s"} left out`);
+  if (parts.length) bits.push(parts.join(", "));
+  $("#upsummary").textContent = bits.join(" · ") || "Nothing to send";
+  $("#upstop").hidden = !busy;
+  $("#upclear").hidden = busy;
+}
+
+function sendUpload(item) {
+  return new Promise((done) => {
+    const xhr = new XMLHttpRequest();
+    uploadActive.add(xhr);
+    item.active = true;
+    const q = new URLSearchParams({ name: item.file.name, folder: item.folder });
+    upState(item, "0%", "is-sending");
+    xhr.open("PUT", `/api/upload?${q}`);
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable || !item.bar) return;
+      const pct = Math.round((100 * e.loaded) / e.total);
+      item.bar.style.width = `${pct}%`;
+      item.row.querySelector(".up-state").textContent = `${pct}%`;
+    };
+    const finish = () => { uploadActive.delete(xhr); item.active = false; done(); };
+    xhr.onload = () => {
+      let reply = {};
+      try { reply = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status === 200 && reply.status === "saved") {
+        uploadTotals.saved++;
+        upState(item, "On the frame", "is-done");
+        setTimeout(() => item.row && item.row.remove(), 1500);
+      } else if (xhr.status === 200 && reply.status === "duplicate") {
+        uploadTotals.duplicate++;
+        upState(item, "Already on the frame", "is-done");
+        setTimeout(() => item.row && item.row.remove(), 1500);
+      } else {
+        const why = typeof reply.detail === "string" ? reply.detail
+          : `The frame answered ${xhr.status}.`;
+        if (xhr.status === 403 && /switched off/.test(why)) {
+          uploadQueue.forEach((rest) => { uploadTotals.refused++; upState(rest, "Uploads are switched off.", "is-refused"); });
+          uploadQueue = [];
+          loadUploadInfo();
+        }
+        refuseUpload(item, why);
+      }
+      finish();
+    };
+    xhr.onerror = () => { refuseUpload(item, "The connection to the frame was lost."); finish(); };
+    xhr.onabort = () => { refuseUpload(item, "Stopped."); finish(); };
+    xhr.send(item.file);
+  });
+}
+
+function pumpUploads() {
+  while (uploadRunning < UPLOAD_PARALLEL && uploadQueue.length) {
+    const item = uploadQueue.shift();
+    uploadRunning++;
+    sendUpload(item).then(() => {
+      uploadRunning--;
+      drawUploadSummary();
+      pumpUploads();
+    });
+  }
+  drawUploadSummary();
+  if (!uploadRunning && !uploadQueue.length && uploadTotals.saved) {
+    // The scanner needs a moment to find them.
+    setTimeout(() => loadLibrary(), 4000);
+  }
+}
+
+$("#upstop").onclick = () => {
+  for (const item of uploadQueue) refuseUpload(item, "Stopped.");
+  uploadQueue = [];
+  uploadActive.forEach((xhr) => xhr.abort());
+};
+$("#upclear").onclick = () => {
+  $("#upitems").innerHTML = "";
+  $("#uplist").hidden = true;
+  Object.assign(uploadTotals, { saved: 0, duplicate: 0, refused: 0, skipped: 0, all: 0 });
+};
+$("#pick-files").onclick = () => $("#file-input").click();
+$("#pick-folder").onclick = () => $("#folder-input").click();
+$("#file-input").onchange = (e) => {
+  addUploads([...e.target.files].map((file) => ({ file, folder: "" })));
+  e.target.value = "";
+};
+$("#folder-input").onchange = (e) => {
+  addUploads([...e.target.files].map((file) => {
+    const parts = (file.webkitRelativePath || "").split("/");
+    return { file, folder: parts.slice(0, -1).join("/") };
+  }));
+  e.target.value = "";
+};
+
+/* Dropping anywhere on the page.  A browser that is handed a picture it was
+   not asked to open navigates to it and the page is gone, so every drop of
+   files is taken here, whether uploads are on or not. */
+let dragDepth = 0;
+const dragHasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+function showVeil() {
+  if (!uploadInfo || Date.now() - uploadInfoAt > 15000) loadUploadInfo();
+  $("#veil-text").textContent = uploadOn() ? "Drop to put these on the frame"
+    : "Adding pictures from this page is switched off";
+  $("#veil-note").textContent = uploadOn()
+    ? `They go to ${uploadInfo.folder || "the picture folder"}; a folder keeps its name.`
+    : "Switch it on under Settings, Upload from the browser.";
+  $("#drop-veil").hidden = false;
+}
+window.addEventListener("dragenter", (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  showVeil();
+});
+window.addEventListener("dragover", (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = uploadOn() ? "copy" : "none";
+});
+window.addEventListener("dragleave", (e) => {
+  if (!dragHasFiles(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) $("#drop-veil").hidden = true;
+});
+window.addEventListener("drop", async (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $("#drop-veil").hidden = true;
+  if (!uploadOn()) return;
+  document.querySelector('.tab[data-view="library"]').click();
+  addUploads(await collectDrop(e.dataTransfer));
+});
+window.addEventListener("beforeunload", (e) => {
+  if (uploadRunning || uploadQueue.length) { e.preventDefault(); e.returnValue = ""; }
+});
+loadUploadInfo();
 
 /* -------------------------------------------------------------- removed */
 /* Removing moves a picture aside and writes a line about it; this page reads
