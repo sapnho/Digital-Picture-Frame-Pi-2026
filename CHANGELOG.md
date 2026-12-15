@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.34.2 (2026-12-15)
+
+- The settings preview shows the picture that is on the wall right now
+
 ## 3.34.1 (2026-12-15)
 
 - Removed list: the picture no longer overlaps the text

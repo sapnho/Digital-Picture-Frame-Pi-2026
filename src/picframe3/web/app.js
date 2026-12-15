@@ -221,6 +221,7 @@ function render(next) {
   }
 
   drawProgress();
+  if (SCHEMA) preview();
 
   renderRestartNotice();
   if (openJob === "motion") drawMotion();
@@ -1269,13 +1270,42 @@ const SCENE = '<i style="left:0;right:0;bottom:0;height:42%;background:#5d7a52">
   '<i style="left:12%;top:14%;width:9%;aspect-ratio:1;background:#f3e3a4;border-radius:50%"></i>';
 const CAPTXT = { title: "Evening on the river", caption: "Dinner by the Tagus",
   date: "12 August 2024", location: "Lisbon, Portugal" };
-$("#photo").style.background = "#a9c3cf"; $("#bgc").style.background = "#a9c3cf";
-$("#photo").innerHTML = SCENE;
-$("#bgc").innerHTML = SCENE;
+
 $("#ask").onclick = () => { asked = !asked; $("#ask").setAttribute("aria-pressed", asked); preview(); };
 $("#night").onclick = () => { night = !night; $("#night").setAttribute("aria-pressed", night); preview(); };
 
+/* The picture on the wall right now, in place of the drawn scene; the scene
+   stays for a frame that has not shown anything yet. */
+let previewShown = null;
+function paintPreviewPicture(cur) {
+  const key = cur && cur.id ? thumbKey(cur) : "scene";
+  if (key === previewShown) return;
+  previewShown = key;
+  const photo = $("#photo"), bgc = $("#bgc");
+  if (key === "scene") {
+    photo.innerHTML = SCENE; bgc.innerHTML = SCENE;
+    photo.style.background = "#a9c3cf"; bgc.style.background = "#a9c3cf";
+    return;
+  }
+  const img = `<img alt="" src="${escapeHtml(thumbUrl(cur))}" ` +
+    `style="width:100%;height:100%;object-fit:cover;display:block">`;
+  photo.innerHTML = img; bgc.innerHTML = img;
+  photo.style.background = "var(--stage-bg)"; bgc.style.background = "var(--stage-bg)";
+}
+
 function preview() {
+  const cur = (state && state.current) || {};
+  paintPreviewPicture(cur);
+  const real = !!cur.id;
+  if (real) {
+    const iso = cur.taken_at ? new Date(cur.taken_at * 1000).toLocaleDateString(undefined,
+      { day: "numeric", month: "long", year: "numeric" }) : "";
+    CAPTXT.title = cur.title || cur.basename || CAPTXT.title;
+    CAPTXT.caption = cur.caption || CAPTXT.title;
+    CAPTXT.date = iso || CAPTXT.date;
+    CAPTXT.location = cur.location || CAPTXT.location;
+  }
+  const ratio = real && cur.width && cur.height ? `${cur.width} / ${cur.height}` : "4 / 3";
   const g = (k) => (byKey[k] ? byKey[k].value : undefined);
   const fit = g("viewer.fit"), px = Number(g("viewer.mat_outer_border")) || 0;
   const grain = g("viewer.mat_texture"), col = g("viewer.mat_outer_color");
@@ -1295,7 +1325,7 @@ function preview() {
       board.style.backgroundSize = "4px 4px";
     } else board.style.backgroundImage = "none";
     photo.style.position = "relative"; photo.style.inset = "auto"; photo.style.height = "100%";
-    photo.style.width = "auto"; photo.style.aspectRatio = "4 / 3";
+    photo.style.width = "auto"; photo.style.aspectRatio = ratio;
   }
   photo.style.animation = g("slideshow.kenburns") ? "kb 9s ease-in-out infinite alternate" : "none";
   photo.style.setProperty("--z", g("slideshow.kenburns_zoom") || 1.12);
@@ -1323,7 +1353,7 @@ function preview() {
     cap.style.bottom = "4%";
   }
   const notes = {
-    auto: "Automatic: this 4:3 picture on a 16:9 screen goes on a board.",
+    auto: `Automatic: ${real && cur.height > cur.width ? "this portrait picture" : "this picture"} on a 16:9 screen goes on a board if the shapes differ.`,
     mat: `The picture sits in a mat, ${px} px of board.`,
     cover: "The picture is cropped to cover the whole screen.",
     contain: "The whole picture is shown with black bars.",
