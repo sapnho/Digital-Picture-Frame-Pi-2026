@@ -38,8 +38,9 @@ SECTION_PROSE = {
             "mailbox end up on the frame. Only mail from the senders listed here is "
             "taken, and only its pictures and videos.",
     "upload": "Pictures from this page \u2014 drop photographs or whole folders onto "
-              "the settings page in a browser and they end up on the frame. Off "
-              "until you switch it on.",
+              "the Library tab in a browser and they end up on the frame. You "
+              "find them again in the Library, under the folder named below "
+              "(Upload), and can filter by it there. Off until you switch it on.",
     "geo": "Turning GPS coordinates into place names for captions.",
     "mqtt": "The broker, and the Home Assistant device it announces.",
     "http": "The web interface and REST API.",
@@ -159,7 +160,7 @@ NOTES = {
     "viewer.clock_extra_file": "If this file exists its contents are written under the time, much smaller — a weather line, a countdown, anything that writes to it.",
     "viewer.overlay_image": "If this PNG exists it is drawn over the picture, under the caption. A hook for anything.",
     "viewer.no_files_img": "Shown when there is nothing to show. Empty is the picture that ships with the frame; a path is your own; `none` draws a plain screen naming the folders it looked in.",
-    "library.picture_folders": "One per line. `~` is your home directory.",
+    "library.picture_folders": "`~` is your home directory.",
     "library.usb_stick": "Plug in a USB stick (exFAT or FAT32) and the frame shows only the pictures on it, within a few seconds of the stick being read. Pull it out and the slideshow goes back to the folders above. The stick appears as `/media/usb`; a stick with no pictures on it changes nothing. If you added a line for `/media/usb` to /etc/fstab by hand, take it out: the frame now mounts the stick itself.",
     "library.database": "The index. Moving it starts an empty library.",
     "library.follow_links": "Follow symbolic links while scanning.",
@@ -189,7 +190,7 @@ NOTES = {
     "mail.mailbox": "The folder in the mailbox to look in. `INBOX` unless a filter at the provider sorts the pictures somewhere else.",
     "mail.senders": "Who may send pictures: `anna@example.com` for one address, `@example.com` for everybody at that domain, `*` for anybody. Empty takes nothing. A sender address is easy to forge, so mail that the provider itself marked as forged (DMARC) is left alone too, and the frame\u2019s own address is best kept within the family.",
     "mail.check_minutes": "How often the frame looks. Mail from a whole backlog is fetched in steps of 25, a little after one another.",
-    "mail.save_to": "The folder for the pictures, inside your first picture folder. Each file is named after the day the mail was sent, followed by its own name. Empty puts them straight into the picture folder.",
+    "mail.save_to": "The folder for the pictures, inside your first picture folder. Each file is named after the day the mail was sent, followed by its own name. In the Library, pick this folder in the folder list to see just these pictures. Empty puts them straight into the picture folder.",
     "upload.enabled": "Let a browser put pictures and videos on the frame from the web page. Whoever can open this page can then add pictures, so with no password on the web interface (`http.auth_user`) that is anybody on your network. Pictures that are on the frame already are not saved a second time.",
     "upload.save_to": "The folder for the uploaded pictures, inside your first picture folder. A folder that is dropped on the page keeps its name as a subfolder here, up to four levels deep, and a name that is taken gets a number. Empty puts them straight into the picture folder.",
     "upload.max_file_mb": "The largest single file the frame takes, in megabytes. A video from a phone is often a few hundred. The frame also refuses a file when the disk would be left with less than a quarter of a gigabyte.",

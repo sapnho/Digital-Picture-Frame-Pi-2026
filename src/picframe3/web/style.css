@@ -399,7 +399,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .filter .form { grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
                 align-items: stretch; }
 .filter .field { background: var(--panel-2); }
-.filter .field input, .filter .field select { background: var(--input-bg); }
+.filter .field input, .filter .field select { background-color: var(--input-bg); }
 .filter label.inline { margin-top: 8px; align-items: flex-start;
                        line-height: 1.35; min-width: 0; }
 .filter-quick { display: flex; flex-wrap: wrap; align-items: center;
@@ -933,7 +933,7 @@ body:has(.sheet-backdrop[data-open]) { overflow: hidden; }
 .row.changed .r input:not([type=checkbox]), .row.changed .r select, .row.changed .r textarea {
   border-color: var(--accent); }
 .row .r input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
-.row .r .bad { border-color: var(--danger); background: var(--danger-tint); }
+.row .r .bad { border-color: var(--danger); background-color: var(--danger-tint); }
 .row .keydetails { display: none; }
 .row .r .editor { display: grid; gap: 10px; }
 .row.is-wide .r { flex: 1 1 100%; max-width: none; }
@@ -1121,4 +1121,29 @@ main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-r
 @media (max-width: 760px) {
   .dropzone { padding: 14px; }
   .dz-actions .btn { flex: 1 1 auto; }
+}
+
+/* Save button: a spinner while the write is under way, a tick once it is done. */
+.save-bar .save.is-busy, .save-bar .save.is-done { display: inline-flex; align-items: center; gap: 8px; }
+.save-bar .save:disabled { cursor: progress; }
+.save-bar .save.is-busy::before {
+  content: ""; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: save-spin .7s linear infinite;
+}
+.save-bar .save.is-done::before { content: "\2713"; font-weight: 700; animation: save-pop .25s ease-out; }
+@keyframes save-spin { to { transform: rotate(360deg); } }
+@keyframes save-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .save-bar .save.is-busy::before { animation-duration: 2s; }
+  .save-bar .save.is-done::before { animation: none; }
+}
+
+/* Drop-down lists: the browser's own arrow sits hard against the right edge of
+   a pill and gets clipped by the curve.  One arrow of our own, with room. */
+.toolbar select, .field select, .row .r select {
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  padding-left: 16px; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%237a8199' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 16px center; background-size: 12px 8px;
 }

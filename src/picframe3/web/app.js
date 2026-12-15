@@ -24,7 +24,7 @@ document.querySelectorAll(".tab").forEach((tab) => {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("is-active"));
     tab.classList.add("is-active");
     $(`#view-${tab.dataset.view}`).classList.add("is-active");
-    if (tab.dataset.view === "library") { loadLibrary(); loadUploadInfo(); }
+    if (tab.dataset.view === "library") { loadLibrary(); loadUploadInfo(); refreshFolderLists(); }
     if (tab.dataset.view === "removed") loadRemoved();
     if (tab.dataset.view === "settings") loadSettings();
   });
@@ -482,6 +482,42 @@ function drawLibraryCount() {
               : "the frame is showing all of them");
 }
 
+/* The folder lists are filled when the Library opens, and a folder that comes
+   into being later -- the first upload, the first picture mailed in -- was not
+   in them until the page was reloaded.  This reads both again and keeps what
+   is chosen. */
+function fillFilterFolders(rows) {
+  const target = $("#f-folder");
+  const chosen = target.value;
+  while (target.options.length > 1) target.remove(1);
+  rows.forEach((row) => {
+    const option = document.createElement("option");
+    option.value = row.name;
+    option.textContent = `${row.name} (${fmt(row.count)})`;
+    target.appendChild(option);
+  });
+  target.value = chosen;
+}
+async function fillGridFolders() {
+  const target = $("#folder");
+  const chosen = target.value;
+  const folders = await api("/api/library/folders");
+  while (target.options.length > 1) target.remove(1);
+  folders.forEach((f) => {
+    const opt = document.createElement("option");
+    opt.value = f.path;
+    opt.textContent = `${f.path.split("/").slice(-2).join("/")} (${f.count})`;
+    target.appendChild(opt);
+  });
+  target.value = chosen;
+}
+async function refreshFolderLists() {
+  try {
+    await fillGridFolders();
+    if (filterKnown) fillFilterFolders((await api("/api/filters")).folders);
+  } catch (err) { /* the lists stay as they were */ }
+}
+
 /* The panel's own contents: the folders, tags and places that exist. */
 async function loadFilterOptions() {
   if (filterKnown) return;
@@ -497,7 +533,7 @@ async function loadFilterOptions() {
     });
   };
   loadDateWindows();
-  fill("#f-folder", body.folders, true);
+  fillFilterFolders(body.folders);
   fill("#f-tag-list", body.tags, false);
   fill("#f-place-list", body.locations, false);
   showFilter(body.filters);
@@ -570,15 +606,7 @@ async function loadLibrary(more) {
   // A search reads one page and no more; everything else pages.
   $("#more").hidden = q !== "" || photos.length < LIBRARY_PAGE;
   drawLibraryCount();
-  if ($("#folder").options.length <= 1) {
-    const folders = await api("/api/library/folders");
-    folders.forEach((f) => {
-      const opt = document.createElement("option");
-      opt.value = f.path;
-      opt.textContent = `${f.path.split("/").slice(-2).join("/")} (${f.count})`;
-      $("#folder").appendChild(opt);
-    });
-  }
+  if ($("#folder").options.length <= 1) await fillGridFolders();
 }
 
 /* --------------------------------------------------------------- upload */
@@ -785,7 +813,7 @@ function pumpUploads() {
   drawUploadSummary();
   if (!uploadRunning && !uploadQueue.length && uploadTotals.saved) {
     // The scanner needs a moment to find them.
-    setTimeout(() => loadLibrary(), 4000);
+    setTimeout(() => { loadLibrary(); refreshFolderLists(); }, 4000);
   }
 }
 
@@ -1185,6 +1213,7 @@ const ICONS = {
   health: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
   net: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',
   updates: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/>',
+  upload: '<path d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16"/>',
   mcp: '<rect x="5" y="8" width="14" height="11"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16h6"/>',
 };
 const SEC_ICON = { display: "screen", slideshow: "pacing", viewer: "framing", library: "library",
@@ -2625,9 +2654,33 @@ document.querySelectorAll("[data-theme-pick]").forEach((b) => {
 markThemePills();
 
 $("#save").onclick = async () => {
-  await api("/api/config?persist=true", { method: "PATCH", body: "{}" });
-  take(); refreshChrome();
-  $("#saved").textContent = "Saved to the config file.";
+  const btn = $("#save"), label = btn.textContent;
+  if (btn.disabled) return;
+  /* Show that something is happening: a spinner and "Saving…" for at least
+     a moment (the write itself can be over in a few milliseconds, which
+     reads as nothing having happened), then a tick. */
+  btn.disabled = true;
+  btn.classList.add("is-busy");
+  btn.textContent = "Saving…";
+  $("#saved").textContent = "";
+  const started = Date.now();
+  try {
+    await api("/api/config?persist=true", { method: "PATCH", body: "{}" });
+    const wait = 600 - (Date.now() - started);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    take(); refreshChrome();
+    $("#saved").textContent = "Saved to the config file.";
+    btn.classList.remove("is-busy");
+    btn.classList.add("is-done");
+    btn.textContent = "Saved";
+    await new Promise((r) => setTimeout(r, 1400));
+  } catch (err) {
+    $("#saved").textContent = `Could not save: ${err.message}`;
+  } finally {
+    btn.classList.remove("is-busy", "is-done");
+    btn.textContent = label;
+    btn.disabled = false;
+  }
 };
 $("#reload").onclick = async () => {
   await send("reload");
