@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build the changelog from the commit messages -- nothing is written by hand.
 
-Every release commit starts with the version it makes, ``3.29.0: play pictures
-from a USB stick (#4)``.  This reads those lines out of ``git log`` and writes
+Release commits start with the version they make, ``3.29.0: play pictures
+from a USB stick (#4)``.  The older ones do not, so for a commit without that
+prefix the version is the one ``pyproject.toml`` had in that very commit.  The
+whole history from the first version on is read out of ``git log`` and written to
 
 * ``CHANGELOG.md``, for GitHub, and
 * ``src/picframe3/data/changelog.json``, which the frame serves at
@@ -11,8 +13,8 @@ from a USB stick (#4)``.  This reads those lines out of ``git log`` and writes
 The JSON is a file inside the package because a frame has no ``.git``: it is
 installed from a wheel, so the history has to travel with the code.
 
-Commits without a version number (``Fix CI``, ``Bug fix``) are left out, as
-are release plumbing lines such as "fix CI" or "version number for …".
+Lines that say nothing ("Fix", "Bug fix") and release plumbing such as "fix CI"
+or "version number for …" are left out.
 
 A commit cannot contain its own line, so the file is one commit behind unless
 it is regenerated after committing.  ``tools/githooks/post-commit`` does that;
@@ -36,22 +38,34 @@ MD_PATH = ROOT / "CHANGELOG.md"
 JSON_PATH = ROOT / "src" / "picframe3" / "data" / "changelog.json"
 
 VERSIONED = re.compile(r"^(\d+\.\d+\.\d+):\s+(.+)$")
+TRAILING_VERSION = re.compile(r"\s*\(\d+\.\d+\.\d+\)$")
 ISSUE = re.compile(r"#(\d+)")
 #: Lines that are about the release machinery, not about the frame.
-PLUMBING = re.compile(r"^(fix(es)? (the )?ci\b|ci\b|version number\b)", re.IGNORECASE)
+PLUMBING = re.compile(
+    r"^(fix(es)? (the )?(ci|docs? check)\b|ci\b|version number\b|update version number"
+    r"|create \.ds_store|update install\.sh)", re.IGNORECASE)
+#: Subjects too empty to tell anyone what changed.
+EMPTY = {"fix", "bug fix"}
 
 
-def parse(log: str) -> list[dict]:
-    """``log`` is ``git log --format=%aI%x09%s``, newest first."""
+def parse(log: str, file_version) -> list[dict]:
+    """``log`` is ``git log --format=%H%x09%aI%x09%s``, newest first.
+
+    ``file_version(sha)`` gives the version in pyproject.toml at that commit; it
+    is only asked for commits whose message carries no version of its own.
+    """
     versions: dict[str, dict] = {}
     for line in log.splitlines():
-        date, _, subject = line.partition("\t")
-        match = VERSIONED.match(subject.strip())
-        if not match:
-            continue
-        version, text = match.groups()
+        sha, _, rest = line.partition("\t")
+        date, _, subject = rest.partition("\t")
+        subject = subject.strip()
+        match = VERSIONED.match(subject)
+        if match:
+            version, text = match.groups()
+        else:
+            version, text = file_version(sha), TRAILING_VERSION.sub("", subject)
         text = text.strip().rstrip(".")
-        if PLUMBING.match(text):
+        if not version or not text or text.lower() in EMPTY or PLUMBING.match(text):
             continue
         text = text[0].upper() + text[1:]
         entry = versions.setdefault(
@@ -76,11 +90,19 @@ def markdown(versions: list[dict]) -> str:
     return "\n".join(out)
 
 
+def _pyproject_version(sha: str) -> str:
+    shown = subprocess.run(
+        ["git", "show", f"{sha}:pyproject.toml"], cwd=ROOT,
+        capture_output=True, text=True)
+    match = re.search(r'^version\s*=\s*"([^"]+)"', shown.stdout, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
 def build() -> tuple[str, str]:
     log = subprocess.run(
-        ["git", "log", "--format=%aI%x09%s"], cwd=ROOT, check=True,
+        ["git", "log", "--format=%H%x09%aI%x09%s"], cwd=ROOT, check=True,
         capture_output=True, text=True).stdout
-    versions = parse(log)
+    versions = parse(log, _pyproject_version)
     payload = json.dumps({"repo": REPO, "versions": versions},
                          ensure_ascii=False, indent=1) + "\n"
     return markdown(versions), payload

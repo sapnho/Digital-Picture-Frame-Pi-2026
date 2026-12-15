@@ -2,9 +2,15 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.30.1 (2026-12-15)
+
+- What's new goes back to the first version
+
 ## 3.30.0 (2026-12-15)
 
 - What's new in Settings, a changelog built from the commit messages ([#28](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/28))
+- Wi-Fi watchdog: restart the Pi when the router is in sight but the radio won't join
+- Fix import order in cli.py (ruff)
 
 ## 3.29.1 (2026-12-13)
 
@@ -108,3 +114,84 @@ Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by h
 ## 3.16.0 (2026-11-28)
 
 - Portrait screens ([#10](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/10)), 11 issue fixes, pause toggles and resumes where it stopped
+
+## 3.15.3 (2026-11-27)
+
+- Fix P key: pause now toggles on keyboard and GPIO buttons
+
+## 3.15.2 (2026-10-05)
+
+- Video Orientation
+
+## 3.15.1 (2026-09-17)
+
+- Shuffle Save Fix
+- Spanish issue
+
+## 3.15.0 (2026-09-16)
+
+- Individuelles Setup
+
+## 3.14.0 (2026-09-16)
+
+- Allow language selection for local date and time display
+
+## 3.13.1 (2026-09-16)
+
+- Installer: warn that the first steps are quiet and take a few minutes
+
+## 3.13.0 (2026-09-15)
+
+- Added icons
+- Shuffle as default
+
+## 3.12.0 (2026-09-14)
+
+- Removed UI Date Fix
+
+## 3.10.0 (2026-09-13)
+
+- Deletion Process
+- Redesign Settings Page
+- Code Review
+- Added SyncThing
+- Missing elements added
+- Added Shutdown Button
+- Display on fix
+- Playback Pause when display goes dark
+- Image Fix
+- Checks for very large files
+- Network speed integrated
+
+## 3.8.1 (2026-09-12)
+
+- Video update
+- Caption Fading
+
+## 3.8.0 (2026-09-12)
+
+- UI enlarged
+
+## 3.6.0 (2026-09-12)
+
+- Full settings in browser
+
+## 3.4.0 (2026-09-12)
+
+- Settings Polishing
+
+## 3.3.0 (2026-09-12)
+
+- Matting fixes
+
+## 3.2.4 (2026-09-12)
+
+- Samba Fix 2
+
+## 3.2.3 (2026-09-12)
+
+- Install questions fixed
+
+## 3.2.1 (2026-09-12)
+
+- Initial commit
