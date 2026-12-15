@@ -1116,6 +1116,7 @@ def cmd_uninstall(args) -> int:
     import shutil
 
     from .wizard import (
+        JOURNAL_CONF,
         POLKIT_RULE,
         POWER_POLKIT_RULE,
         SAMBA_BEGIN,
@@ -1127,7 +1128,6 @@ def cmd_uninstall(args) -> int:
         SYNC_OFF_UNIT,
         SYNC_ON_UNIT,
         SYNC_POLKIT_RULE,
-        JOURNAL_CONF,
         UDEV_RULE,
         UPDATE_HELPER,
         UPDATE_POLKIT_RULE,
