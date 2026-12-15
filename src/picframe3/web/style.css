@@ -482,6 +482,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 }
 .update-command { user-select: all; }
 .update-log { max-height: 320px; overflow: auto; margin-top: 10px; }
+.changelog { font-size: 13px; max-width: 62ch; max-height: 420px; overflow: auto; margin: 8px 0 0; }
+.changelog h4 { margin: 14px 0 4px; font-size: 13px; }
+.changelog h4:first-child { margin-top: 0; }
+.changelog ul { margin: 0; padding-left: 18px; }
+.changelog li { margin: 2px 0; }
+
 
 /* ---- the save bar ----
    Always on screen, at the foot of the window, saying whether there is

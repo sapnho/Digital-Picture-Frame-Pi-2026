@@ -1,0 +1,13 @@
+#!/bin/sh
+# Keeps CHANGELOG.md and the packaged changelog.json current: a commit cannot
+# contain its own line, so this regenerates them right after it and folds the
+# result into the same commit.  Switch on once: git config core.hooksPath tools/githooks
+[ -n "$PICFRAME3_CHANGELOG_HOOK" ] && exit 0
+root=$(git rev-parse --show-toplevel) || exit 0
+cd "$root" || exit 0
+python3 tools/gen_changelog.py >/dev/null 2>&1 || exit 0
+if ! git diff --quiet -- CHANGELOG.md src/picframe3/data/changelog.json 2>/dev/null \
+   || [ -n "$(git ls-files --others --exclude-standard -- CHANGELOG.md src/picframe3/data/changelog.json)" ]; then
+  git add CHANGELOG.md src/picframe3/data/changelog.json
+  PICFRAME3_CHANGELOG_HOOK=1 git commit --amend --no-edit --no-verify -q
+fi

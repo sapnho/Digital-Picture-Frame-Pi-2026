@@ -686,6 +686,16 @@ class HttpServer:
 
             return {"log": await _in_thread(read_log_tail, 60)}
 
+        @api.get("/api/changelog", dependencies=guard)
+        async def changelog():
+            """What changed in each version, newest first.
+
+            Written from the commit messages by tools/gen_changelog.py and
+            shipped inside the package, so it works on a frame with no route to
+            GitHub and always describes the version that is running.
+            """
+            return await _in_thread(_read_changelog)
+
         # -- syncthing -------------------------------------------------
         def _screen_one_only() -> None:
             """Syncthing and the mailbox belong to screen 1 of two."""
@@ -1436,6 +1446,17 @@ class HttpServer:
         except asyncio.CancelledError:
             server.should_exit = True
             raise
+
+
+def _read_changelog() -> dict[str, Any]:
+    from importlib.resources import files
+
+    try:
+        text = files("picframe3").joinpath("data/changelog.json").read_text(
+            encoding="utf-8")
+        return json.loads(text)
+    except (OSError, ValueError):
+        return {"repo": "", "versions": []}
 
 
 async def _in_thread(func, *args):

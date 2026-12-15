@@ -1,0 +1,310 @@
+{
+ "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
+ "versions": [
+  {
+   "version": "3.30.0",
+   "date": "2026-12-15",
+   "items": [
+    {
+     "text": "What's new in Settings, a changelog built from the commit messages (#28)",
+     "issues": [
+      28
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.29.1",
+   "date": "2026-12-13",
+   "items": [
+    {
+     "text": "A folder in the filter means that folder, not every name containing it",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.29.0",
+   "date": "2026-12-13",
+   "items": [
+    {
+     "text": "Play pictures from a USB stick, mounted automatically (#4)",
+     "issues": [
+      4
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.28.0",
+   "date": "2026-12-12",
+   "items": [
+    {
+     "text": "Two screens on one Pi 5, each with its own slideshow (#20)",
+     "issues": [
+      20
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.27.0",
+   "date": "2026-12-11",
+   "items": [
+    {
+     "text": "Videos in the same mat as photographs, as an option (#27)",
+     "issues": [
+      27
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.26.1",
+   "date": "2026-12-11",
+   "items": [
+    {
+     "text": "Wipe and push transitions move the way their names say (#25)",
+     "issues": [
+      25
+     ]
+    },
+    {
+     "text": "Push_right and push_down complete the push transitions (#25)",
+     "issues": [
+      25
+     ]
+    },
+    {
+     "text": "Portrait pairs only from the same folder, as an option (#26)",
+     "issues": [
+      26
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.26.0",
+   "date": "2026-12-11",
+   "items": [
+    {
+     "text": "Photographs by mail, the frame fetches pictures from a mailbox (#24)",
+     "issues": [
+      24
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.25.0",
+   "date": "2026-12-10",
+   "items": [
+    {
+     "text": "Picframe3 scan --move-unreadable moves damaged files out of the way (#23)",
+     "issues": [
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.24.1",
+   "date": "2026-12-10",
+   "items": [
+    {
+     "text": "Picframe3 scan says why a file could not be read (#23)",
+     "issues": [
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.24.0",
+   "date": "2026-12-09",
+   "items": [
+    {
+     "text": "Ken Burns can pan across the whole picture, like the old picframe",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.23.0",
+   "date": "2026-12-09",
+   "items": [
+    {
+     "text": "A motion sensor turns the screen on and off (#21)",
+     "issues": [
+      21
+     ]
+    },
+    {
+     "text": "Tags written by Windows Explorer, Lightroom and digiKam are read",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.22.0",
+   "date": "2026-12-06",
+   "items": [
+    {
+     "text": "A sharp mat shadow under a lamp, and folders above the pictures",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.21.0",
+   "date": "2026-12-04",
+   "items": [
+    {
+     "text": "An AI assistant can tag the pictures, in any language",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.20.0",
+   "date": "2026-12-04",
+   "items": [
+    {
+     "text": "AI assistants (MCP) can look at and drive the frame",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.19.2",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "The Now playing preview is half the size, smaller still for portrait",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.19.1",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "The Removed tab lists the pictures that came back, at the top",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.19.0",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "The Update button works without the sudo password; Syncthing rule tightened",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.18.1",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "The installer shows what it is doing, and asks for the password first",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.18.0",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "The settings page says when there is a newer version, and can install it",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.17.1",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "Library and Removed show whole pictures, not square cuts",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.17.0",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "Light on the mat comes from the top left, new setting viewer.mat_light",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "version": "3.16.4",
+   "date": "2026-11-30",
+   "items": [
+    {
+     "text": "Doctor sees polkit rules in the root-only rules folder (#7), web page files are revalidated after an update (#17)",
+     "issues": [
+      7,
+      17
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.16.3",
+   "date": "2026-11-29",
+   "items": [
+    {
+     "text": "Folders taken out of picture_folders leave the index on the next scan (#15)",
+     "issues": [
+      15
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.16.2",
+   "date": "2026-11-28",
+   "items": [
+    {
+     "text": "Muted videos decode their sound into a fakesink (#15)",
+     "issues": [
+      15
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.16.1",
+   "date": "2026-11-28",
+   "items": [
+    {
+     "text": "A stuck video moves on instead of restarting (#15), version shown in Settings",
+     "issues": [
+      15
+     ]
+    }
+   ]
+  },
+  {
+   "version": "3.16.0",
+   "date": "2026-11-28",
+   "items": [
+    {
+     "text": "Portrait screens (#10), 11 issue fixes, pause toggles and resumes where it stopped",
+     "issues": [
+      10
+     ]
+    }
+   ]
+  }
+ ]
+}

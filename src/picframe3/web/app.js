@@ -1945,6 +1945,46 @@ $("#update-check").onclick = () => lookForUpdate();
 $("#update-install").onclick = () => installUpdate();
 $("#update-log").onclick = () => showUpdateLog();
 
+/* What's new: the history of every version, from the changelog that is
+   written out of the commit messages and ships with the code.  Fetched the
+   first time the link is pressed, then kept. */
+let changelogLoaded = false;
+
+async function toggleChangelog() {
+  const box = $("#changelog");
+  if (!box.hidden) { box.hidden = true; return; }
+  if (!changelogLoaded) {
+    box.textContent = "Loading…";
+    box.hidden = false;
+    try {
+      const res = await fetch("/api/changelog");
+      const log = await res.json();
+      box.innerHTML = renderChangelog(log);
+      changelogLoaded = true;
+    } catch (err) {
+      box.textContent = "The changelog could not be loaded just now.";
+    }
+  }
+  box.hidden = false;
+}
+
+function renderChangelog(log) {
+  const versions = log.versions || [];
+  if (!versions.length) return "<p class=\"muted\">No changelog in this version.</p>";
+  return versions.map((v) => {
+    const items = v.items.map((item) => {
+      const text = escapeHtml(item.text).replace(/#(\d+)/g,
+        (_, n) => log.repo
+          ? `<a href="${log.repo}/issues/${n}" target="_blank" rel="noopener">#${n}</a>`
+          : `#${n}`);
+      return `<li>${text}</li>`;
+    }).join("");
+    return `<h4>${escapeHtml(v.version)} <span class="muted">${escapeHtml(v.date)}</span></h4><ul>${items}</ul>`;
+  }).join("");
+}
+
+$("#whats-new").onclick = () => toggleChangelog();
+
 /* ----------------------------------------------------------------- shutdown
    Not a restart with nothing after it: the Pi powers off and only the power
    switch brings it back, which is why this one does not wait for the frame to

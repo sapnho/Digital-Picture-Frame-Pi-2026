@@ -35,6 +35,7 @@ REQUIRED = (
     "data/65-picframe3-update.rules",      # the Update button
     "data/picframe3-update@.service",
     "data/update-helper.sh",
+    "data/changelog.json",            # What's new, from tools/gen_changelog.py
     "web/index.html",
     "web/app.js",
     "web/style.css",
