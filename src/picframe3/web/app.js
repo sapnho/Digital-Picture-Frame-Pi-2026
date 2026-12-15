@@ -1064,7 +1064,7 @@ function hiddenNote(n) {
 
 function stashParts() {
   const stash = $("#stash");
-  for (const id of ["sheet-extra", "all-extra", "updates-panel"]) {
+  for (const id of ["sheet-extra", "all-extra", "updates-panel", "history-panel"]) {
     const el = document.getElementById(id);
     if (el && el.parentNode !== stash) stash.appendChild(el);
   }
@@ -1128,6 +1128,7 @@ function renderMain() {
     x.fields.filter((f) => showAdv || !f.advanced)
       .forEach((f) => box.appendChild(fieldControl(f, { row: true })));
     wireIn(box);
+    if (x.name === "updates") page.appendChild($("#history-panel"));
     return;
   }
 

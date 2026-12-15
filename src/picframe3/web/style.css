@@ -1037,3 +1037,6 @@ main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-r
            border: 1px solid var(--rule); outline: 0; box-shadow: var(--shadow); }
 .removal .shot { width: 120px; height: 90px; border-radius: calc(var(--radius) * .67); overflow: hidden; }
 .page-head, #view-removed .lede { max-width: 760px; }
+#updates-panel { margin: 0 0 12px; }
+#history-panel { margin: 12px 0 0; }
+#history-panel .gh { margin-top: 0; }

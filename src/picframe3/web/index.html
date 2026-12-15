@@ -252,9 +252,6 @@
         <p class="upd-line"><strong id="frame-version"></strong>
           <button id="update-check" class="linkish" type="button" hidden>Look for an update</button>
           <span id="update-check-said" role="status"></span></p>
-        <h2 class="gh" id="release-head">Release history</h2>
-        <p class="fnote">Every version, newest first. Written from the commit messages and shipped with the frame, so it works without internet.</p>
-        <div id="changelog" class="changelog" hidden></div>
         <div id="update-note" class="update-note" hidden>
           <p id="update-text"></p>
           <p id="update-how" class="muted" hidden>Run this on the frame over SSH:</p>
@@ -265,6 +262,11 @@
           </div>
           <pre id="update-log-text" class="update-log" hidden></pre>
         </div>
+      </div>
+      <div id="history-panel" class="upd">
+        <h2 class="gh" id="release-head">Release history</h2>
+        <p class="fnote">Every version, newest first. Written from the commit messages and shipped with the frame, so it works without internet.</p>
+        <div id="changelog" class="changelog" hidden></div>
       </div>
     </div>
 
