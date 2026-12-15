@@ -263,7 +263,7 @@ Watching the frame’s own link to the house, and mending it when it breaks.
 
 | key | type | default | |
 |---|---|---|---|
-| `enabled` | boolean | `True` | Check every so often that the frame can still reach the house, and say so in Home Assistant. |
+| `enabled` | boolean | `True` | Check every so often that the frame can still reach the house, and say so in Home Assistant. Switch it off if the frame has no router by design, such as a hotspot or a direct cable to one computer. |
 | `target` | string | *(empty)* | Empty means your router, found automatically. Never put an address on the internet here — the frame would mend a link that is not broken. |
 | `interface` | string | *(empty)* | Empty means whichever interface the frame actually uses. *(advanced)* |
 | `interval` | number | `60.0` | Seconds between checks. A minute is plenty — the frame is looking for an outage, not measuring latency. |
@@ -273,6 +273,8 @@ Watching the frame’s own link to the house, and mending it when it breaks.
 | `repair` | boolean | `True` | Off watches and reports but never touches the connection. |
 | `cooldown` | number | `1800.0` | The safety catch: however bad it looks, never mend more than once in this window. *(advanced)* |
 | `settle` | number | `45.0` | After mending, wait this long before checking again — a link that has just come back needs a moment to finish coming back. *(advanced)* |
+| `reboot_after_hours` | number | `12.0` | The backstop: restart the Pi once the network has been gone this many hours, whatever the cause, for a radio too broken even to look for networks. Twelve outlasts a Wi-Fi switched off every night. It counts from the start of the outage. 0 turns it off. Neither restart happens until the network has been up once since the frame started, nor in the first hour after a boot. |
+| `reboot_if_seen_minutes` | number | `60.0` | Last resort, and the one that matters: when the frame can still see its own Wi-Fi but has not been able to join it for this many minutes, restart the Pi. The router is up, so the fault is in the frame — typically a Wi-Fi driver left hanging after the router changed channel to avoid radar. Reconnecting cannot fix that; only a restart does. A router that is switched off, at night or in a power cut, is never answered with a restart, because the frame cannot see its network then. 0 turns this off. |
 
 ## `updates`
 

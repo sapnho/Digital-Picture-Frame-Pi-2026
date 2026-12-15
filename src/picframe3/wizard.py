@@ -39,6 +39,8 @@ SERVICE_NAME = "picframe3@{user}.service"
 SERVICE_UNIT = "/etc/systemd/system/picframe3@.service"
 POLKIT_RULE = "/etc/polkit-1/rules.d/50-picframe3-network.rules"
 POWER_POLKIT_RULE = "/etc/polkit-1/rules.d/55-picframe3-power.rules"
+WIFI_POWERSAVE_CONF = "/etc/NetworkManager/conf.d/zz-picframe3-wifi-powersave.conf"
+JOURNAL_CONF = "/etc/systemd/journald.conf.d/picframe3.conf"
 UDEV_RULE = "/etc/udev/rules.d/99-picframe3.rules"
 USB_RULE = "/etc/udev/rules.d/70-picframe3-usb.rules"
 SYNC_POLKIT_RULE = "/etc/polkit-1/rules.d/60-picframe3-syncthing.rules"
@@ -904,6 +906,7 @@ def install_service(user: str, venv_bin: Path | None) -> bool:
     install_usb_rule(user)
     install_network_rule(user)
     install_power_rule(user)
+    install_system_tuning()
     install_sync_support(user)
     install_update_support(user)
     return True
@@ -1069,13 +1072,14 @@ def install_network_rule(user: str) -> bool:
 
 
 def install_power_rule(user: str) -> bool:
-    """Let the frame power the Pi off, and nothing else.
+    """Let the frame power the Pi off or restart it, and nothing else.
 
     The Shutdown button -- in the web interface and in Home Assistant -- asks
-    systemd for a power-off, which wants root.  Same reasoning as the network
-    rule, and an even narrower grant: this user, logind's power-off action, no
-    reboot and no suspend.  A failure here is a note rather than an error,
-    because the frame is perfectly usable without the button working.
+    systemd for a power-off, which wants root, and the network watchdog's last
+    resort asks for a restart.  Same reasoning as the network rule, and an even
+    narrower grant: this user, logind's power-off and reboot actions, no
+    suspend.  A failure here is a note rather than an error, because the frame
+    is perfectly usable without the button working.
     """
     if shutil.which("pkaction") is None and not os.path.isdir("/etc/polkit-1"):
         say(f"{YELLOW}   ! polkit is not installed, so the frame cannot power the Pi off. "
@@ -1084,11 +1088,68 @@ def install_power_rule(user: str) -> bool:
     ok = write_as_root(_rule_for(user, "55-picframe3-power.rules"),
                        POWER_POLKIT_RULE)
     if ok:
-        say(f"   {GREEN}✓{RESET} may power the Pi off when asked to")
+        say(f"   {GREEN}✓{RESET} may power the Pi off or restart it when asked to")
     else:
         say(f"{YELLOW}   ! Could not write {POWER_POLKIT_RULE}; the Shutdown "
             f"button will report that it could not power the Pi off.{RESET}")
     return ok
+
+
+#: Where the two files go, and what says there is anything to put them in.
+#: Module constants so that a test can point them at a temporary folder.
+NM_CONF_DIR = "/etc/NetworkManager/conf.d"
+SYSTEMD_RUN = "/run/systemd/system"
+NET_CLASS = "/sys/class/net"
+
+
+def _wireless_interfaces() -> list[str]:
+    try:
+        return sorted(name for name in os.listdir(NET_CLASS)
+                      if os.path.isdir(f"{NET_CLASS}/{name}/wireless"))
+    except OSError:
+        return []
+
+
+def _file_has(path: str, text: str) -> bool:
+    try:
+        return Path(path).read_text(encoding="utf-8") == text
+    except OSError:
+        return False
+
+
+def install_system_tuning() -> None:
+    """Keep the Wi-Fi radio awake, and keep the journal across a restart.
+
+    Two small files, for the two things that made an outage impossible to
+    explain afterwards: the radio dozing between beacons until the link drops
+    without a word, and a journal that lives in memory and is gone with the
+    power.  Written only when they are not already there, so running setup to
+    change something else does not ask for a sudo password for nothing, and a
+    failure is a note: the frame works without either.
+    """
+    if os.path.isdir(NM_CONF_DIR):
+        text = packaged("zz-picframe3-wifi-powersave.conf")
+        if not _file_has(WIFI_POWERSAVE_CONF, text):
+            if write_as_root(text, WIFI_POWERSAVE_CONF):
+                run_root(["systemctl", "reload", "NetworkManager"])
+                # NetworkManager applies the setting when a connection comes
+                # up, and this one is already up: ask the radio directly, so
+                # it does not wait for the next restart.
+                for name in _wireless_interfaces():
+                    run_root(["iw", "dev", name, "set", "power_save", "off"])
+                say(f"   {GREEN}✓{RESET} Wi-Fi power saving off, so the link does not drop")
+            else:
+                say(f"{YELLOW}   ! Could not write {WIFI_POWERSAVE_CONF}; the Wi-Fi "
+                    f"may doze and drop.{RESET}")
+    if os.path.isdir(SYSTEMD_RUN):
+        text = packaged("picframe3-journal.conf")
+        if not _file_has(JOURNAL_CONF, text):
+            if write_as_root(text, JOURNAL_CONF):
+                run_root(["systemctl", "restart", "systemd-journald"])
+                say(f"   {GREEN}✓{RESET} the journal is kept across restarts (at most 64 MB)")
+            else:
+                say(f"{YELLOW}   ! Could not write {JOURNAL_CONF}; the journal will "
+                    f"be lost at the next restart.{RESET}")
 
 
 def restore_missing_rules(user: str) -> None:
@@ -1479,6 +1540,7 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         # "polkit rule missing" with no way to fix it (issue #7).
         install_network_rule(user)
         install_power_rule(user)
+        install_system_tuning()
         install_sync_support(user)
         install_update_support(user)
         install_date_languages(config)
@@ -1495,6 +1557,7 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         # none of the sections below writes one -- so put back whatever is
         # missing first, whichever section they go on to pick.
         restore_missing_rules(user)
+        install_system_tuning()
         if wanted is None:
             wanted = choose_sections(config)
         if not wanted:

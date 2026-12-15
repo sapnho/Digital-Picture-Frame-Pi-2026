@@ -411,7 +411,8 @@ def test_every_file_setup_writes_is_in_the_list():
     for path in (wizard.SERVICE_UNIT, wizard.UDEV_RULE, wizard.POLKIT_RULE,
                  wizard.POWER_POLKIT_RULE, wizard.SYNC_POLKIT_RULE, wizard.SYNC_HELPER,
                  wizard.SYNC_ON_UNIT, wizard.SYNC_OFF_UNIT, wizard.UPDATE_POLKIT_RULE,
-                 wizard.UPDATE_HELPER, wizard.UPDATE_UNIT):
+                 wizard.UPDATE_HELPER, wizard.UPDATE_UNIT, wizard.WIFI_POWERSAVE_CONF,
+                 wizard.JOURNAL_CONF):
         assert path in listed, path
     for name, *_ in system_files.FILES:
         assert (PACKAGING / name).is_file(), name

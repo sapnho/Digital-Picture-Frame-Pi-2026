@@ -4,10 +4,13 @@
 // several failed checks in a row reconnects the wireless device, or restarts
 // NetworkManager if that was not enough.  Both of those normally want root.
 // Rather than giving the frame sudo (which its systemd unit forbids anyway,
-// with NoNewPrivileges=yes), this grants its user exactly two verbs:
+// with NoNewPrivileges=yes), this grants its user exactly three verbs:
 //
 //   * NetworkManager's own network-control action -- "reconnect this device",
 //     the same permission a desktop user has over their own Wi-Fi;
+//   * NetworkManager's Wi-Fi scan action -- "look for networks now", which is
+//     how the frame tells a router that is switched off from a radio that has
+//     stopped hearing it before it considers restarting the Pi;
 //   * start/stop/restart on NetworkManager.service, and no other unit.
 //
 // Anything else -- another service, another machine, another user -- falls
@@ -17,7 +20,8 @@ polkit.addRule(function (action, subject) {
     if (subject.user !== "@USER@") {
         return undefined;
     }
-    if (action.id === "org.freedesktop.NetworkManager.network-control") {
+    if (action.id === "org.freedesktop.NetworkManager.network-control" ||
+        action.id === "org.freedesktop.NetworkManager.wifi.scan") {
         return polkit.Result.YES;
     }
     if (action.id === "org.freedesktop.systemd1.manage-units" &&

@@ -446,6 +446,20 @@ class NetworkConfig:
     cooldown: float = 1800.0
     #: Seconds to let the link settle after a repair before checking again.
     settle: float = 45.0
+    #: Restart the Pi when the network has been gone this many hours, whatever
+    #: the cause.  0 turns this backstop off.  Twelve outlasts a Wi-Fi that is
+    #: switched off every night, and is what saves a frame whose radio is too
+    #: broken to even scan.  Counted from the *start* of the outage.
+    reboot_after_hours: float = 12.0
+    #: Restart the Pi sooner than that when the frame can still *see* its own
+    #: network and has not been able to join it for this many minutes: the
+    #: router is up, so the fault is in the frame -- typically a Wi-Fi driver
+    #: left hanging by a channel change.  Reconnecting and restarting
+    #: NetworkManager do nothing for that; only a restart does.  0 turns this
+    #: off.  Both restarts only ever happen after the network has been up once
+    #: since the frame started, and never in the first hour after a boot, so a
+    #: router that is simply gone cannot cause a loop.
+    reboot_if_seen_minutes: float = 60.0
 
 
 @dataclass

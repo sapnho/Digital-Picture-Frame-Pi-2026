@@ -237,7 +237,7 @@ NOTES = {
     "motion.active_high": "On for a PIR such as the HC-SR501 and for the OUT pin of an mmWave module such as the LD2410: both are high while they see somebody. A PIR notices movement, so somebody standing still in front of the frame can look like an empty room; an mmWave module notices presence and does not have that problem.",
     "motion.idle_minutes": "Nobody seen for this long and the screen goes off. 0 means the sensor only ever turns the screen on. Once woken, the screen stays on at least two minutes, whatever this says.",
     "motion.manual_minutes": "After somebody switches the screen on or off by hand \u2014 this page, Home Assistant, a key or a button \u2014 the sensor leaves it alone this long, so \u201coff, we are watching a film\u201d holds. The next start or end of a sleep period clears it.",
-    "network.enabled": "Check every so often that the frame can still reach the house, and say so in Home Assistant.",
+    "network.enabled": "Check every so often that the frame can still reach the house, and say so in Home Assistant. Switch it off if the frame has no router by design, such as a hotspot or a direct cable to one computer.",
     "network.target": "Empty means your router, found automatically. Never put an address on the internet here — the frame would mend a link that is not broken.",
     "network.interface": "Empty means whichever interface the frame actually uses.",
     "network.failures": "Three checks a minute apart is several minutes of real silence, not one lost packet.",
@@ -247,6 +247,8 @@ NOTES = {
     "network.timeout": "How long to wait for a reply before that run counts as lost.",
     "network.settle": "After mending, wait this long before checking again \u2014 a link that has just come back needs a moment to finish coming back.",
     "network.cooldown": "The safety catch: however bad it looks, never mend more than once in this window.",
+    "network.reboot_if_seen_minutes": "Last resort, and the one that matters: when the frame can still see its own Wi-Fi but has not been able to join it for this many minutes, restart the Pi. The router is up, so the fault is in the frame \u2014 typically a Wi-Fi driver left hanging after the router changed channel to avoid radar. Reconnecting cannot fix that; only a restart does. A router that is switched off, at night or in a power cut, is never answered with a restart, because the frame cannot see its network then. 0 turns this off.",
+    "network.reboot_after_hours": "The backstop: restart the Pi once the network has been gone this many hours, whatever the cause, for a radio too broken even to look for networks. Twelve outlasts a Wi-Fi switched off every night. It counts from the start of the outage. 0 turns it off. Neither restart happens until the network has been up once since the frame started, nor in the first hour after a boot.",
     "health.enabled": "Measure the Pi’s temperature, load, memory and free space, and report them to Home Assistant and this page.",
     "health.interval": "Seconds between readings. Taken on a background thread, so it never interrupts a transition.",
     "health.disk_path": "Which disk the free-space reading is about. Empty means your first picture folder — the one that actually fills up.",
@@ -341,6 +343,8 @@ LABELS = {
     "network.repair": "Repair the connection",
     "network.cooldown": "Seconds between repairs",
     "network.settle": "Seconds to settle after a repair",
+    "network.reboot_after_hours": "Restart the Pi after this many hours offline",
+    "network.reboot_if_seen_minutes": "Restart the Pi when it sees its Wi-Fi but cannot join, minutes",
     "health.interval": "Seconds between readings",
     "health.disk_path": "Free space reported for",
     "health.enabled": "Report the Pi\u2019s health",
@@ -577,6 +581,8 @@ LIMITS: dict[str, tuple[float | None, float | None]] = {
     "network.timeout": (1.0, None),
     "network.cooldown": (0.0, None),
     "network.settle": (0.0, None),
+    "network.reboot_after_hours": (0.0, None),
+    "network.reboot_if_seen_minutes": (0.0, None),
 }
 
 #: Explicit control choices, where the type alone cannot say.

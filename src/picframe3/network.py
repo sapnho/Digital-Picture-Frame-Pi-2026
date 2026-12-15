@@ -25,8 +25,21 @@ that failure mode:
 * **The gentlest thing first.**  Reconnecting the wireless device is a second
   of downtime; restarting NetworkManager is ten and takes every other
   connection with it.  The second is only tried when the first did not work.
-* **It never reboots.**  A frame that is merely offline still shows
-  photographs; a frame in a reboot loop shows a rainbow square.
+* **It restarts the Pi only as a last resort, and only when that can help.**
+  A frame that is merely offline still shows photographs; a frame in a reboot
+  loop shows a rainbow square.  But reconnecting the radio and restarting
+  NetworkManager cannot help a Wi-Fi chip whose driver has hung -- typically
+  after the router changed channel to get out of the way of radar -- and then
+  the frame stays offline until somebody pulls the plug.  So it asks the one
+  question that tells the two apart: *can the frame still see its own
+  network?*  Seen but not joined for an hour (``reboot_if_seen_minutes``) means
+  the router is up and the frame's radio is the problem, and a restart mends
+  it.  Not seen means the router is off -- a Wi-Fi that is switched off at
+  night, a power cut, a holiday -- and the frame waits, with a blunt backstop
+  of twelve hours (``reboot_after_hours``) for a radio too broken to scan.
+  Either way it only acts after the link has been up once since the frame
+  started, and never in the first hour after a boot, which is what keeps a
+  router that is simply gone from turning into a reboot loop.
 
 Alongside the watching it reports what the radio already knows -- the rate the
 link negotiated and the signal it is receiving.  Neither costs anything to
@@ -241,6 +254,47 @@ async def link_details(iface: str) -> dict[str, Any]:
     return details
 
 
+def wireless_interfaces() -> list[str]:
+    """The Wi-Fi interfaces this machine has, for a frame with no route to name one."""
+    try:
+        return sorted(name for name in os.listdir("/sys/class/net") if is_wireless(name))
+    except OSError:
+        return []
+
+
+def _unescape_terse(field: str) -> str:
+    """Undo the backslashes ``nmcli -t`` puts before a colon or a backslash."""
+    out, escaped = [], False
+    for char in field:
+        if escaped:
+            out.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        else:
+            out.append(char)
+    return "".join(out)
+
+
+async def sees_network(ssid: str, iface: str) -> bool | None:
+    """Whether the radio can currently see the network named ``ssid``.
+
+    The question that separates a router that is off from a radio that is
+    broken.  The scan is asked for fresh -- a cached list would still show a
+    network that went away a minute ago, and would stop showing one that a
+    hung driver can no longer hear.  None means it could not be asked at all
+    (no ``nmcli``, no permission, a scan that never finished), which is not an
+    answer either way.
+    """
+    if not ssid or not iface:
+        return None
+    text = await _output("nmcli", "-t", "-f", "SSID", "device", "wifi", "list",
+                         "ifname", iface, "--rescan", "yes", timeout=45.0)
+    if text is None:
+        return None
+    return ssid in {_unescape_terse(line) for line in text.splitlines() if line}
+
+
 async def ping(host: str, *, timeout: float = 3.0, count: int = 2) -> bool | None:
     """One ping run.
 
@@ -305,7 +359,8 @@ class NetworkWatch:
                  interval: float = 60.0, failures: int = 3, attempts: int = 3,
                  timeout: float = 3.0, cooldown: float = 1800.0,
                  settle: float = 45.0, repair: bool = True,
-                 interface: str = ""):
+                 interface: str = "", reboot_after_hours: float = 12.0,
+                 reboot_if_seen_minutes: float = 60.0):
         self.enabled = enabled
         self.target = target
         self.interval = max(10.0, float(interval))
@@ -316,6 +371,8 @@ class NetworkWatch:
         self.settle = max(0.0, float(settle))
         self.repair = repair
         self.interface = interface
+        self.reboot_after_hours = max(0.0, float(reboot_after_hours))
+        self.reboot_if_seen_minutes = max(0.0, float(reboot_if_seen_minutes))
 
         self.online: bool | None = None
         #: Which of the three states the last check left the watcher in.  What
@@ -333,6 +390,12 @@ class NetworkWatch:
         self._consecutive = 0
         self._changed_at = time.monotonic()
         self._last_action_at = 0.0
+        self._last_reboot_try = 0.0
+        #: The name of the network the frame was last on, so that it can look
+        #: for it by name when the link has gone and ``iw`` has nothing to say.
+        self._last_ssid = ""
+        self._seen_checked_at = 0.0
+        self._seen_last = False
         self._offline_since: float | None = None
         #: Which rung of the ladder the next repair uses.  Reset on recovery.
         self._step = 0
@@ -402,6 +465,8 @@ class NetworkWatch:
         # lost its route still has a radio, and "no route, signal -87 dBm" is
         # the reading that says why.
         self.link = await link_details(iface)
+        if self.link.get("ssid"):
+            self._last_ssid = self.link["ssid"]
         if not host:
             # No default route at all.  The frame is certainly not on a
             # network, but there is also nothing to ping and nothing useful to
@@ -409,6 +474,17 @@ class NetworkWatch:
             self.status = UNMEASURABLE
             self._say_once("noroute", "no default route; nothing to check")
             self._note(False)
+            # No route is also what a Wi-Fi that has been switched off looks
+            # like, and a radio whose driver lost the access point point-blank
+            # looks exactly the same.  So the gentle step is taken -- asking
+            # the radio to join again costs a second and does nothing at all
+            # when the router is off -- and the hard one, restarting
+            # NetworkManager, is not.  Restarting the Pi has its own
+            # conditions, in ``_consider_reboot``.
+            iface = iface or next(iter(wireless_interfaces()), "")
+            if await self._consider_reboot(iface):
+                return False
+            await self._maybe_repair(iface, gentle_only=True)
             return False
         self._said.discard("noroute")
 
@@ -440,21 +516,100 @@ class NetworkWatch:
             self._said.discard("neverup")
             return True
         self.status = OFFLINE if measurable else UNMEASURABLE
-        if not self.repair:
+        if await self._consider_reboot(iface):
             return False
-        if not self._may_repair():
-            return False
-        if self._consecutive < self.failures:
-            return False
+        await self._maybe_repair(iface)
+        return False
 
+    async def _maybe_repair(self, iface: str, *, gentle_only: bool = False) -> None:
+        """Take the next rung of the ladder, if the rules allow one now."""
+        if not self.repair:
+            return
+        if not self._may_repair():
+            return
+        if self._consecutive < self.failures:
+            return
         waited = time.monotonic() - self._last_action_at
         if self._last_action_at and waited < self.cooldown:
             _log.info("network still unreachable; %.0fs of cooldown left",
                       self.cooldown - waited)
+            return
+        await self._repair(iface, gentle_only=gentle_only)
+
+    #: A Pi that booted less than this long ago is never restarted again, so
+    #: that whatever goes wrong cannot turn into a loop.
+    _MIN_UPTIME = 3600.0
+
+    def _outage_hours(self) -> float | None:
+        """How long the network has been gone, or None when it is not."""
+        if self.online is not False or self._offline_since is None:
+            return None
+        return (time.monotonic() - self._offline_since) / 3600.0
+
+    @staticmethod
+    def _uptime() -> float | None:
+        try:
+            with open("/proc/uptime", encoding="ascii") as fh:
+                return float(fh.read().split()[0])
+        except (OSError, IndexError, ValueError):
+            return None
+
+    async def _network_in_sight(self, iface: str) -> bool:
+        """Whether the frame can see its own network right now (asked at most every ten minutes)."""
+        now = time.monotonic()
+        if self._seen_checked_at and now - self._seen_checked_at < 600.0:
+            return self._seen_last
+        self._seen_checked_at = now
+        self._seen_last = bool(await sees_network(self._last_ssid, iface))
+        return self._seen_last
+
+    async def _consider_reboot(self, iface: str = "") -> bool:
+        """Restart the Pi if that is the one thing left that can help.
+
+        Every condition is a reason *not* to: switched off, repairs switched
+        off, no known-good reading since startup, a boot less than an hour ago,
+        or an attempt already made in the last hour (a refused restart is
+        logged, not hammered).  What is left is two ways to be due: the network
+        has been gone for ``reboot_after_hours`` whatever the cause, or it has
+        been gone for ``reboot_if_seen_minutes`` while the radio can still see
+        it -- the router is up and the frame cannot join, which is a fault in
+        the frame.  Returns whether a restart was asked for.
+        """
+        if not self.enabled or not self.repair or not self._ever_online:
+            return False
+        if self.reboot_after_hours <= 0 and self.reboot_if_seen_minutes <= 0:
+            return False
+        hours = self._outage_hours()
+        if hours is None:
+            return False
+        uptime = self._uptime()
+        if uptime is not None and uptime < self._MIN_UPTIME:
+            return False
+        if self._last_reboot_try and \
+                time.monotonic() - self._last_reboot_try < self._MIN_UPTIME:
             return False
 
-        await self._repair(iface)
-        return False
+        if self.reboot_after_hours > 0 and hours >= self.reboot_after_hours:
+            why = f"the network has been gone for {hours:.1f} hours"
+        elif (self.reboot_if_seen_minutes > 0
+                and hours * 60.0 >= self.reboot_if_seen_minutes
+                and await self._network_in_sight(iface)):
+            why = (f"the frame has seen its Wi-Fi but not been able to join it "
+                   f"for {hours * 60.0:.0f} minutes")
+        else:
+            return False
+
+        self._last_reboot_try = time.monotonic()
+        self.repairs += 1
+        self.last_action = "restart the Pi"
+        _log.warning("%s: restarting the Pi", why)
+        if not await _run("systemctl", "reboot", timeout=60.0):
+            _log.warning("the restart was refused; run 'picframe3 setup' to "
+                         "install the polkit rule that permits it")
+            return False
+        # The restart is queued; systemd stops this unit as part of it.
+        await asyncio.sleep(self.settle)
+        return True
 
     def _may_repair(self) -> bool:
         """Whether the watcher has earned the right to touch the connection.
@@ -495,20 +650,29 @@ class NetworkWatch:
             self._changed_at = now
         self.online = reachable
 
-    async def _repair(self, iface: str) -> None:
-        """One rung of the ladder: reconnect the device, else restart the service."""
+    async def _repair(self, iface: str, *, gentle_only: bool = False) -> None:
+        """One rung of the ladder: reconnect the device, else restart the service.
+
+        ``gentle_only`` is for a frame with no route, where it is not known
+        whether the router is off or the radio is deaf: it reconnects and goes
+        no further, so a Wi-Fi switched off for the night is never answered by
+        restarting NetworkManager every half hour.
+        """
+        if gentle_only and not iface:
+            return
         self._last_action_at = time.monotonic()
         self.repairs += 1
         self._consecutive = 0                 # start counting towards the next rung
 
-        if self._step == 0 and iface:
+        if gentle_only or (self._step == 0 and iface):
             self.last_action = f"reconnect {iface}"
             _log.warning("reconnecting %s", iface)
             await _run("nmcli", "device", "reconnect", iface)
             # Whether or not it worked, the next rung is the harder one: if it
             # worked the check after the cooldown finds the link up and resets
             # the ladder anyway.
-            self._step = 1
+            if not gentle_only:
+                self._step = 1
         else:
             self.last_action = "restart NetworkManager"
             _log.warning("restarting NetworkManager")
@@ -538,6 +702,8 @@ class NetworkWatch:
             "outages": self.outages,
             "repairs": self.repairs,
             "repair_enabled": self.repair,
+            "reboot_after_hours": self.reboot_after_hours,
+            "reboot_if_seen_minutes": self.reboot_if_seen_minutes,
             "last_action": self.last_action,
             "last_outage_at": self.last_outage_at,
             "last_outage_seconds": self.last_outage_seconds,

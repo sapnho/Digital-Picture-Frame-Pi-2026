@@ -59,7 +59,8 @@ def watch(monkeypatch):
     """A watcher pointed at a fixed address, with the network and the repair
     commands replaced by recorders."""
     w = NetworkWatch(target="192.168.1.1", interface="wlan0", interval=10,
-                     failures=3, attempts=1, cooldown=1800, settle=0)
+                     failures=3, attempts=1, cooldown=1800, settle=0,
+                     reboot_after_hours=0, reboot_if_seen_minutes=0)
     w.reachable_answers: list[bool] = []
     w.commands: list[tuple[str, ...]] = []
 
@@ -346,3 +347,215 @@ async def _never_installed(*argv, **kw):
 
 async def _never_called(*argv, **kw):
     raise AssertionError("nothing should have been run")
+
+
+# -- the last resort: restart the Pi ---------------------------------------
+
+async def _lost(w, hours):
+    """The link was up once, then went; the outage is `hours` old."""
+    await _checks(w, [True])
+    await _checks(w, [False])
+    w._offline_since -= hours * 3600
+
+
+@pytest.fixture
+def long_uptime(monkeypatch):
+    monkeypatch.setattr(NetworkWatch, "_uptime", staticmethod(lambda: 10 * 3600.0))
+
+
+async def test_the_restart_can_be_switched_off_altogether(watch, long_uptime):
+    await _lost(watch, 72)
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+
+
+async def test_a_long_enough_outage_ends_in_a_restart(watch, long_uptime):
+    watch.reboot_after_hours = 6
+    await _lost(watch, 7)
+    await _checks(watch, [False])
+    assert watch.commands[-1] == ("systemctl", "reboot")
+    assert watch.last_action == "restart the Pi"
+
+
+async def test_a_shorter_outage_is_left_alone(watch, long_uptime):
+    """A Wi-Fi that is switched off for the night is not a fault."""
+    watch.reboot_after_hours = 12
+    await _lost(watch, 8)
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+
+
+async def test_a_wifi_that_is_off_is_reconnected_gently_and_never_restarted_early(
+        watch, long_uptime, monkeypatch):
+    """No route is what a Wi-Fi switched off for the night looks like."""
+    watch.reboot_after_hours = 12
+    watch.cooldown = 0
+    await _checks(watch, [True])
+    watch.target = ""
+    monkeypatch.setattr(network, "default_route", lambda: None)
+    for _ in range(9):
+        await watch.check_once()                   # the link goes: no route
+    watch._offline_since -= 8 * 3600
+    for _ in range(3):
+        await watch.check_once()
+    assert ("systemctl", "reboot") not in watch.commands     # eight hours of night
+    assert ("systemctl", "restart", "NetworkManager") not in watch.commands
+    assert ("nmcli", "device", "reconnect", "wlan0") in watch.commands
+    watch._offline_since -= 5 * 3600
+    await watch.check_once()                       # thirteen hours: that is a fault
+    assert watch.commands[-1] == ("systemctl", "reboot")
+
+
+async def test_nothing_restarts_a_pi_that_has_just_booted(watch, monkeypatch):
+    monkeypatch.setattr(NetworkWatch, "_uptime", staticmethod(lambda: 600.0))
+    watch.reboot_after_hours = 1
+    await _lost(watch, 5)
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+
+
+async def test_a_network_that_never_came_up_cannot_cause_a_restart_loop(watch, long_uptime):
+    """No router, or a router that is off: the link has not been up since the
+    frame started, so there is nothing to restart for."""
+    watch.reboot_after_hours = 1
+    await _checks(watch, [False])
+    watch._offline_since -= 5 * 3600
+    await _checks(watch, [False, False])
+    assert watch.commands == []
+
+
+async def test_repair_off_means_no_restart_either(watch, long_uptime):
+    watch.reboot_after_hours = 1
+    watch.repair = False
+    await _lost(watch, 5)
+    await _checks(watch, [False])
+    assert watch.commands == []
+
+
+async def test_a_refused_restart_is_not_asked_for_every_minute(watch, long_uptime,
+                                                               monkeypatch):
+    asked = []
+
+    async def refuse(*argv, **kw):
+        asked.append(argv)
+        return False
+
+    monkeypatch.setattr(network, "_run", refuse)
+    watch.reboot_after_hours = 1
+    await _lost(watch, 5)
+    await _checks(watch, [False, False, False])
+    assert asked.count(("systemctl", "reboot")) == 1
+
+
+async def test_the_setting_is_part_of_the_snapshot(watch):
+    watch.reboot_after_hours = 12
+    await _checks(watch, [True])
+    assert watch.snapshot()["reboot_after_hours"] == 12
+
+
+# -- seen but not joined: the router is up and the frame's radio is the problem
+
+@pytest.fixture
+def scan(monkeypatch):
+    """What the radio can see; `scan.answer` is True, False or None (cannot ask)."""
+    class Scan:
+        answer: bool | None = True
+        asked = 0
+    s = Scan()
+
+    async def fake(ssid, iface):
+        s.asked += 1
+        return s.answer
+
+    monkeypatch.setattr(network, "sees_network", fake)
+    return s
+
+
+async def test_a_frame_that_sees_its_wifi_but_cannot_join_it_restarts_within_the_hour(
+        watch, long_uptime, scan):
+    watch.reboot_if_seen_minutes = 60
+    watch._last_ssid = "Home"
+    await _lost(watch, 2 / 3)                       # forty minutes
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+    watch._offline_since -= 1200                    # and twenty more
+    await _checks(watch, [False])
+    assert watch.commands[-1] == ("systemctl", "reboot")
+
+
+async def test_a_router_that_is_off_is_waited_for_however_long_it_takes(
+        watch, long_uptime, scan):
+    scan.answer = False                             # the network is not there
+    watch.reboot_if_seen_minutes = 60
+    watch._last_ssid = "Home"
+    await _lost(watch, 9)
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+
+
+async def test_a_scan_that_cannot_be_made_is_not_an_answer(watch, long_uptime, scan):
+    scan.answer = None
+    watch.reboot_if_seen_minutes = 60
+    watch._last_ssid = "Home"
+    await _lost(watch, 3)
+    await _checks(watch, [False])
+    assert ("systemctl", "reboot") not in watch.commands
+
+
+async def test_the_backstop_still_catches_a_radio_that_cannot_scan(watch, long_uptime, scan):
+    scan.answer = None
+    watch.reboot_if_seen_minutes = 60
+    watch.reboot_after_hours = 12
+    watch._last_ssid = "Home"
+    await _lost(watch, 13)
+    await _checks(watch, [False])
+    assert watch.commands[-1] == ("systemctl", "reboot")
+
+
+async def test_the_radio_is_not_scanned_every_minute(watch, long_uptime, scan):
+    scan.answer = False
+    watch.reboot_if_seen_minutes = 60
+    watch._last_ssid = "Home"
+    await _lost(watch, 2)
+    await _checks(watch, [False] * 6)
+    assert scan.asked == 1
+
+
+async def test_the_network_name_is_remembered_from_the_link(watch, monkeypatch):
+    async def link(iface):
+        return {"link_kind": "wifi", "ssid": "Hundertwasserhaus"}
+
+    monkeypatch.setattr(network, "link_details", link)
+    await _checks(watch, [True])
+    assert watch._last_ssid == "Hundertwasserhaus"
+
+
+async def test_the_scan_asks_nmcli_for_a_fresh_list(monkeypatch):
+    seen = []
+
+    async def output(*argv, **kw):
+        seen.append(argv)
+        return "Other\nHundertwasserhaus\nA\\:B\n"
+
+    monkeypatch.setattr(network, "_output", output)
+    assert await network.sees_network("Hundertwasserhaus", "wlan0") is True
+    assert "--rescan" in seen[0] and "yes" in seen[0] and "wlan0" in seen[0]
+    assert await network.sees_network("A:B", "wlan0") is True       # the colon is escaped
+    assert await network.sees_network("Gone", "wlan0") is False
+
+
+async def test_a_scan_that_fails_says_nothing_either_way(monkeypatch):
+    async def output(*argv, **kw):
+        return None
+
+    monkeypatch.setattr(network, "_output", output)
+    assert await network.sees_network("Home", "wlan0") is None
+    assert await network.sees_network("", "wlan0") is None
+    assert await network.sees_network("Home", "") is None
+
+
+async def test_the_polkit_rule_lets_the_frame_scan():
+    from pathlib import Path
+    rule = (Path(__file__).resolve().parents[1] / "packaging"
+            / "50-picframe3-network.rules").read_text()
+    assert "org.freedesktop.NetworkManager.wifi.scan" in rule

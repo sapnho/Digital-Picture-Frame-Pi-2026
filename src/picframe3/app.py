@@ -98,6 +98,8 @@ class PicFrame:
             cooldown=config.network.cooldown,
             settle=config.network.settle,
             repair=config.network.repair,
+            reboot_after_hours=config.network.reboot_after_hours,
+            reboot_if_seen_minutes=config.network.reboot_if_seen_minutes,
         )
 
         #: What is on screen and when it changes.  See picframe3.slideshow.

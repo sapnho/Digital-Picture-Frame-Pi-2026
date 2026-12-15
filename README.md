@@ -165,7 +165,12 @@ the Pi and nothing to rebuild when Mesa updates.
   missing it for hours. picframe3 checks that it can still reach the router,
   reports outages, and mends the link itself: reconnect first, restart
   NetworkManager only if that was not enough, never more than once in half an
-  hour, and never a reboot
+  hour. A frame that still sees its own Wi-Fi but cannot join it for an hour
+  restarts itself, which is the only thing that helps a Wi-Fi driver left hanging
+  after the router changed channel for radar; a router that is switched off,
+  at night or in a power cut, is waited out. Setup also turns Wi-Fi power
+  saving off, a common reason for links that drop without a word, and keeps the
+  journal across restarts, so the next outage can be explained
 - **Settings you can find** — the settings page opens on the jobs someone
   actually comes to do (*how fast pictures change*, *when the screen turns
   off*), each card saying what the frame is doing now and holding only the

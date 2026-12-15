@@ -191,6 +191,8 @@ class ConfigApplier:
         watch.cooldown = max(0.0, float(cfg.cooldown))
         watch.settle = max(0.0, float(cfg.settle))
         watch.repair = cfg.repair
+        watch.reboot_after_hours = max(0.0, float(cfg.reboot_after_hours))
+        watch.reboot_if_seen_minutes = max(0.0, float(cfg.reboot_if_seen_minutes))
         watch.enabled = cfg.enabled
 
     def _on_power(self, key: str) -> None:

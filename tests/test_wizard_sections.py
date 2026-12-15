@@ -68,6 +68,7 @@ def _no_rules_written(monkeypatch):
     calls = []
     monkeypatch.setattr(wizard, "install_network_rule", lambda user: calls.append("net"))
     monkeypatch.setattr(wizard, "install_power_rule", lambda user: calls.append("power"))
+    monkeypatch.setattr(wizard, "install_system_tuning", lambda: calls.append("tuning"))
     return calls
 
 
@@ -81,7 +82,7 @@ def test_setup_on_an_installed_frame_puts_missing_rules_back(tmp_path, monkeypat
     _answers(monkeypatch, "")
 
     assert wizard.run(str(target)) == 0
-    assert _no_rules_written == ["net", "power"]
+    assert _no_rules_written == ["net", "power", "tuning"]
 
 
 def test_setup_leaves_rules_alone_that_are_there(tmp_path, monkeypatch, _no_rules_written):
@@ -92,7 +93,9 @@ def test_setup_leaves_rules_alone_that_are_there(tmp_path, monkeypatch, _no_rule
     _answers(monkeypatch, "")
 
     assert wizard.run(str(target)) == 0
-    assert _no_rules_written == []
+    # Nothing is written for the rules that are there; the two small system
+    # files are looked at every time and skip themselves when they are in place.
+    assert _no_rules_written == ["tuning"]
 
 
 def test_the_installer_path_writes_both_rules(tmp_path, monkeypatch, _no_rules_written):
@@ -104,7 +107,7 @@ def test_the_installer_path_writes_both_rules(tmp_path, monkeypatch, _no_rules_w
     monkeypatch.setattr(wizard.shutil, "which", lambda name: None)   # no systemd here
 
     assert wizard.run(str(tmp_path / "config.yaml"), assume_yes=True) == 0
-    assert _no_rules_written == ["net", "power"]
+    assert _no_rules_written == ["net", "power", "tuning"]
 
 
 def test_changing_only_the_date_language(tmp_path, monkeypatch):

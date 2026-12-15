@@ -171,8 +171,8 @@ def _power_off() -> int:
 
     The frame asks systemd rather than calling ``poweroff`` itself: the unit
     runs as an ordinary user with ``NoNewPrivileges=yes``, so the permission
-    comes from one narrow polkit rule -- logind's ``power-off`` action for this
-    user and nothing else -- which `picframe3 setup` installs as
+    comes from one narrow polkit rule -- logind's ``power-off`` and ``reboot``
+    actions for this user and nothing else -- which `picframe3 setup` installs as
     /etc/polkit-1/rules.d/55-picframe3-power.rules.
 
     A refusal leaves the Pi running, and this returns 1 rather than 143 for
@@ -644,12 +644,27 @@ def cmd_doctor(args) -> int:
         if route is None:
             ok &= check("network", False, "no default route",
                         "the frame cannot see a router. Check the Wi-Fi "
-                        "credentials, or wire it up.")
+                        "credentials, or wire it up. If there is no router "
+                        "by design (a hotspot, a direct cable), set "
+                        "network.enabled: false.")
         else:
             gateway, iface = route
             check("network", True, f"{gateway} via {iface}")
             if config.network.repair:
                 check("may mend its own connection", *_repair_permission())
+                if (config.network.reboot_after_hours > 0
+                        or config.network.reboot_if_seen_minutes > 0):
+                    ok &= check("may restart the Pi", *_reboot_permission())
+            if network_module.is_wireless(iface):
+                ok &= check("Wi-Fi power saving", *_wifi_powersave(iface))
+
+    # -- the journal
+    #
+    # The one place that says why the Wi-Fi dropped or the frame restarted.
+    # Raspberry Pi OS keeps it in memory unless told otherwise, so the evidence
+    # is gone as soon as the power is -- which is when it is wanted.
+    if os.path.exists("/run/systemd/system"):
+        ok &= check("journal kept across restarts", *_journal_kept())
 
     # -- the Shutdown button
     #
@@ -812,6 +827,69 @@ def _power_off_permission() -> tuple[bool, str, str]:
                 "button reports that it could not power the Pi off.")
     return (False, "polkit is not available, so the rule is never read",
             "install polkitd; the frame can then power itself off.")
+
+
+def _wifi_powersave(iface: str) -> tuple[bool, str, str]:
+    """Is the radio allowed to doze?  On a picture frame it should not be.
+
+    Power saving lets the Broadcom chip sleep between beacons.  It is the usual
+    reason for a link that works for days and then drops without a word, and
+    Raspberry Pi OS turns it on by default.  ``iw`` lives in /usr/sbin, which
+    is not on an ordinary user's PATH over SSH, so that is looked in too.
+    """
+    import shutil
+    import subprocess
+
+    iw = shutil.which("iw") or next(
+        (p for p in ("/usr/sbin/iw", "/sbin/iw") if os.path.exists(p)), None)
+    if iw is None:
+        return True, "cannot tell (iw is not installed)", ""
+    try:
+        out = subprocess.run([iw, "dev", iface, "get", "power_save"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True, "cannot tell", ""
+    state = out.lower().rpartition("power save:")[2].strip()
+    if state.startswith("off"):
+        return True, "off", ""
+    if state.startswith("on"):
+        return (False, "on: the radio dozes between beacons, a common reason "
+                       "for a link that drops without a word",
+                "picframe3 setup   (turns it off for every Wi-Fi connection)")
+    return True, "cannot tell", ""
+
+
+def _journal_kept() -> tuple[bool, str, str]:
+    """Does the journal survive a restart?"""
+    if os.path.isdir("/var/log/journal"):
+        return True, "on disk", ""
+    return (False, "in memory only, so a power cut takes the log with it",
+            "picframe3 setup   (keeps up to 64 MB on the card)")
+
+
+def _reboot_permission() -> tuple[bool, str, str]:
+    """May the frame restart the Pi?  Asked of polkit itself, not read from a file.
+
+    The rule's folder is closed to this user, so its text cannot be read; but
+    ``pkcheck`` answers for the very process that will make the request, which
+    is the only answer that matters.
+    """
+    import subprocess
+
+    if not _has("pkcheck"):
+        return (False, "polkit is not available",
+                "install polkitd; the frame can then restart itself")
+    try:
+        code = subprocess.run(
+            ["pkcheck", "--action-id", "org.freedesktop.login1.reboot",
+             "--process", str(os.getpid())],
+            capture_output=True, timeout=10).returncode
+    except (OSError, subprocess.SubprocessError):
+        return False, "could not ask polkit", "picframe3 setup"
+    if code == 0:
+        return True, "polkit allows it", ""
+    return (False, "polkit would refuse",
+            "picframe3 setup   (the rule that permits the restart is part of it)")
 
 
 def _repair_permission() -> tuple[bool, str, str]:
@@ -1049,11 +1127,13 @@ def cmd_uninstall(args) -> int:
         SYNC_OFF_UNIT,
         SYNC_ON_UNIT,
         SYNC_POLKIT_RULE,
+        JOURNAL_CONF,
         UDEV_RULE,
         UPDATE_HELPER,
         UPDATE_POLKIT_RULE,
         UPDATE_UNIT,
         USB_RULE,
+        WIFI_POWERSAVE_CONF,
         rule_on_disk,
         run_root,
         say,
@@ -1074,7 +1154,14 @@ def cmd_uninstall(args) -> int:
         say(f"removed {POLKIT_RULE} (permission to mend the network)")
     if rule_on_disk(POWER_POLKIT_RULE) is not False:
         run_root(["rm", "-f", POWER_POLKIT_RULE])
-        say(f"removed {POWER_POLKIT_RULE} (permission to power the Pi off)")
+        say(f"removed {POWER_POLKIT_RULE} (permission to power the Pi off or restart it)")
+    if os.path.exists(WIFI_POWERSAVE_CONF):
+        run_root(["rm", "-f", WIFI_POWERSAVE_CONF])
+        run_root(["systemctl", "reload", "NetworkManager"])
+        say(f"removed {WIFI_POWERSAVE_CONF} (Wi-Fi power saving is back to the system default)")
+    if os.path.exists(JOURNAL_CONF):
+        run_root(["rm", "-f", JOURNAL_CONF])
+        say(f"removed {JOURNAL_CONF} (the journal is kept in memory again after the next restart)")
     if os.path.exists(UDEV_RULE):
         run_root(["rm", "-f", UDEV_RULE])
         if shutil.which("udevadm"):
