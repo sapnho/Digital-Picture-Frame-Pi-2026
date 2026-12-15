@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.34.0 (2026-12-15)
+
+- Now playing, Library and Removed in the same soft look as the settings
+
 ## 3.33.0 (2026-12-15)
 
 - The settings page now looks and works like the approved mockup

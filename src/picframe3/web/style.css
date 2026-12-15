@@ -888,14 +888,14 @@ h2 { font-size: 19px; }
 .gh { margin: 30px 0 4px; font-size: 19px; font-weight: 700; letter-spacing: -.01em;
       display: flex; align-items: center; gap: 10px; }
 .fnote { margin: 8px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
-.more { margin: 18px 0 0; font-size: 14px; }
-.more button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
+#page .more { margin: 18px 0 0; font-size: 14px; }
+#page .more button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
                color: var(--accent-text); text-decoration: underline; }
 .flt { margin: 0 0 8px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chips button { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; cursor: pointer;
+#page .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+#page .chips button { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; cursor: pointer;
                 border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); }
-.chips button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#page .chips button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 .row { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 20px 26px; margin: 0 0 12px;
        background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
@@ -906,14 +906,14 @@ h2 { font-size: 19px; }
 .row h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 .row .where { display: block; font-size: 12px; color: var(--accent-text); margin-bottom: 4px; }
 .row .hint { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
-.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12.5px;
+.row .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12.5px;
         color: var(--muted); align-items: center; }
-.meta .lk { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px;
+.row .meta .lk { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px;
             color: var(--accent-text); text-decoration: underline; cursor: pointer; }
-.meta .ch { font-weight: 600; color: var(--accent-text); }
-.meta .adv { font-size: 11px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px;
+.row .meta .ch { font-weight: 600; color: var(--accent-text); }
+.row .meta .adv { font-size: 11px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px;
              padding: 1px 7px; }
-.meta .kk { font: 12px ui-monospace, Menlo, monospace; background: var(--tint); padding: 1px 6px;
+.row .meta .kk { font: 12px ui-monospace, Menlo, monospace; background: var(--tint); padding: 1px 6px;
             border-radius: 6px; }
 .row .r input[type="text"], .row .r input[type="number"], .row .r input[type="password"],
 .row .r input[type="time"], .row .r select, .row .r textarea {
@@ -1002,3 +1002,35 @@ h2 { font-size: 19px; }
 main:has(#view-settings.is-active) { max-width: none; padding-left: 0; padding-right: 0; }
 #view-settings .save-bar { margin-left: 0; margin-right: 0; }
 .jobs button { margin: 1px 10px; }
+
+/* ---- the other tabs, in the same hand ------------------------------------
+   Reading pages sit in a column like the settings cards do, with the small
+   label above the heading in the quiet colour and the brand a size up. */
+.brand { font-size: 20px; }
+.brand .muted { font-size: 13px; }
+.tab { font-size: 15px; padding: 8px 18px; border-radius: 999px; border-bottom: 0; }
+.tab.is-active { background: var(--panel); color: var(--accent-text); box-shadow: var(--shadow); }
+.kicker { color: var(--muted); font-size: 11px; letter-spacing: .14em; }
+#view-now, #view-library, #view-removed { max-width: 1092px; margin: 0 auto; padding: 0 12px; }
+#view-now > * { max-width: 780px; }
+#view-now .meta { margin: 22px 0 6px; }
+.meta h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.controls .btn { border-radius: 999px; }
+.stage { border-radius: var(--radius); box-shadow: var(--shadow); }
+.stats { background: transparent; border: 0; gap: 10px; }
+.stats div { border: 1px solid var(--rule); border-radius: calc(var(--radius) * .67); box-shadow: var(--shadow); }
+
+.filter { border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
+          padding: 18px 22px; }
+.filter .field { background: transparent; border: 0; padding: 0; box-shadow: none; }
+.filter-head h2 { font-size: 19px; }
+.grid { gap: 14px; margin: 14px 0 0; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.card { aspect-ratio: auto; display: flex; flex-direction: column; background: var(--panel);
+        border: 1px solid var(--rule); border-radius: var(--radius); outline: 0; box-shadow: var(--shadow); }
+.card img { aspect-ratio: 4 / 3; height: auto; background: var(--stage-bg); }
+.card figcaption { position: static; padding: 8px 11px; color: var(--text); background: none;
+                   font-size: 13px; }
+.card .badge { top: 8px; right: 8px; border-radius: 999px; padding: 2px 9px; }
+.removal { border-radius: var(--radius); }
+.removal .shot { width: 120px; border-radius: calc(var(--radius) * .67); overflow: hidden; }
+.page-head, #view-removed .lede { max-width: 760px; }
