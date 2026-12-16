@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.36.0",
+   "date": "2026-12-16",
+   "items": [
+    {
+     "text": "Find duplicate files in the Library and move the extra copies to the Removed list (#31)",
+     "issues": [
+      31
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.35.2",
    "date": "2026-12-15",
    "items": [

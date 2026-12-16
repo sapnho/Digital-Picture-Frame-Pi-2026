@@ -57,7 +57,8 @@ traceback.
 **New photos appear within seconds**, not at the next timed walk, and what is
 shown can be filtered by folder, tag, place and date from the web UI or from
 Home Assistant. Deletions are journalled, so you can see what was removed and
-put it back.
+put it back. The Library can find files that exist more than once and move the
+extra copies to the same Removed list.
 
 **And it is tested.** 1 540 lines of tests across 14 files, against three small
 test files in the original — the unglamorous part that decides whether a change

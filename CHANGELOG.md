@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.36.0 (2026-12-16)
+
+- Find duplicate files in the Library and move the extra copies to the Removed list ([#31](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/31))
+
 ## 3.35.2 (2026-12-15)
 
 - The page header shows the frame's hostname instead of Picture Frame ([#30](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/30))

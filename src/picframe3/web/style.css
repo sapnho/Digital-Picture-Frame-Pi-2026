@@ -342,6 +342,41 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   background: #000a; color: #fff; padding: 3px 7px;
 }
 
+/* ---- duplicates ----
+   Groups of identical files, one row each: the picture, the copies to choose
+   from, and the one button that settles the group. */
+.dupes { margin: 12px 0; background: var(--panel); border: 1px solid var(--line);
+         border-radius: var(--radius); padding: 14px; }
+.dupes-head { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; }
+.dupes-head p { margin: 4px 0 0; font-size: 12.5px; max-width: 62ch; }
+.dupes-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.dupes-list { display: grid; gap: 1px; margin-top: 10px; }
+.dupe {
+  display: grid; grid-template-columns: 96px 1fr auto; gap: 14px;
+  align-items: center; background: var(--panel); padding: 10px;
+  outline: 1px solid var(--line);
+}
+.dupe .shot { width: 96px; height: 96px; overflow: hidden; background: var(--stage-bg); display: block; }
+.dupe .shot img { width: 100%; height: 100%; object-fit: contain; display: block;
+                  opacity: 0; transition: opacity .3s; }
+.dupe .shot img.ready { opacity: 1; }
+.dupe .what { min-width: 0; }
+.dupe .what strong { display: block; font-size: 15px; font-weight: 700;
+                     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dupe .what .line { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.dupe .copy { display: flex; gap: 8px; align-items: baseline; margin-top: 6px;
+              font-size: 12.5px; cursor: pointer; min-width: 0; }
+.dupe .copy .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                    font-size: 11.5px; overflow: hidden; text-overflow: ellipsis;
+                    white-space: nowrap; min-width: 0; }
+.dupe .copy .when { color: var(--faint); white-space: nowrap; }
+@media (max-width: 620px) {
+  .dupes-head { flex-direction: column; }
+  .dupe { grid-template-columns: 72px 1fr; }
+  .dupe .shot { width: 72px; height: 72px; }
+  .dupe .actions { grid-column: 1 / -1; }
+}
+
 /* ---- removed ----
    A row, not a tile.  The picture is half the point here; the other half is
    the sentence next to it — when it went and which folder it belongs back in

@@ -1258,17 +1258,19 @@ class PicFrame:
         self._dirty = True
         _log.info("configuration reloaded (%d settings changed)", len(changed))
 
-    async def _delete_current(self, source: str = "") -> None:
-        if not self.current:
-            return
-        record = self.current[0]
-        if not self.config.http.allow_delete and source in ("http", "mqtt"):
-            # The switch the settings page offers, and the one the reference
-            # documented, finally does something.  A key press or a GPIO button
-            # is somebody standing at the frame and is never refused.
-            _log.warning("refusing to remove %s: removal from the network is off",
-                         self.current[0].path)
-            return
+    async def _move_to_trash(self, record: Any, *, source: str = "",
+                             hold: bool = True, duplicate_of: str = "",
+                             ) -> dict[str, Any] | None:
+        """Move one picture into the deleted folder and write it down.
+
+        The one place a picture leaves the library: the Remove button, the
+        keyboard and Home Assistant come through :meth:`_delete_current`, the
+        duplicate check through :meth:`_remove_duplicates`.  ``hold`` keeps the
+        picture's content out of the playlist for good, which is what a removal
+        means -- and exactly what a duplicate's removal must not do, because the
+        copy that stays has the same content.  ``None`` if the file could not be
+        moved.
+        """
         target_dir = os.path.expanduser(self.config.library.deleted_folder)
         os.makedirs(target_dir, exist_ok=True)
         destination = free_path(target_dir, os.path.basename(record.path))
@@ -1281,7 +1283,7 @@ class PicFrame:
                 None, shutil.move, record.path, destination)
         except OSError as exc:
             _log.error("cannot move %s aside: %s", record.path, exc)
-            return
+            return None
         _log.info("moved %s to %s", record.path, destination)
         # What the picture *is*, taken at its new home -- same bytes, and the
         # old path is already gone.  This is what makes the removal stick: a
@@ -1296,17 +1298,34 @@ class PicFrame:
         # forget() deletes it.  Journal first and a removal stays explicable
         # even if the picture is never restored.
         self.removals.record(record, os.path.basename(destination), source=source,
-                             digest=digest or "")
-        if digest:
+                             digest=digest or "", duplicate_of=duplicate_of)
+        if digest and hold:
             self.library.hold(digest, size=record.size, path=record.path,
                               stored_as=os.path.basename(destination))
-        else:
+        elif not digest:
             # Unreadable at the new path: the removal still works, it just
             # cannot be recognised if the picture comes back.  Say so rather
             # than quietly promising something weaker than usual.
             _log.warning("could not read %s back to remember it; this removal is "
                          "remembered by path only", destination)
         self.library.forget([record.path])
+        return {"destination": destination, "digest": digest or ""}
+
+    async def _delete_current(self, source: str = "") -> None:
+        if not self.current:
+            return
+        record = self.current[0]
+        if not self.config.http.allow_delete and source in ("http", "mqtt"):
+            # The switch the settings page offers, and the one the reference
+            # documented, finally does something.  A key press or a GPIO button
+            # is somebody standing at the frame and is never refused.
+            _log.warning("refusing to remove %s: removal from the network is off",
+                         self.current[0].path)
+            return
+        moved = await self._move_to_trash(record, source=source, hold=True)
+        if moved is None:
+            return
+        digest = moved["digest"]
         if digest:
             # A second copy of the same photograph elsewhere in the library
             # comes off the wall now rather than at the next scan.  Only files
@@ -1318,6 +1337,88 @@ class PicFrame:
         self.playlist.refresh()
         self.invalidate_stats()
         await self._advance()
+
+    # -- duplicates --------------------------------------------------------
+    def duplicate_finder(self):
+        """The duplicate check, made on first use.  Rebuilt if the library changed."""
+        from .library.duplicates import DuplicateFinder
+
+        finder = getattr(self, "_duplicate_finder", None)
+        if finder is None or finder.library is not self.library:
+            finder = self._duplicate_finder = DuplicateFinder(self.library)
+        return finder
+
+    async def _remove_duplicates(self, groups: list[dict[str, Any]] | None = None,
+                                 source: str = "") -> dict[str, Any]:
+        """Remove extra copies of identical files, keeping one of each.
+
+        ``groups`` is ``[{"keep": id, "remove": [id, ...]}, ...]``; ``None``
+        settles every group the last check found with its suggestion.
+
+        The copies go the way every removal goes -- into the deleted folder,
+        with a journal line, so the Removed tab can put one back or delete it
+        for good.  Two differences, both on purpose: the removal is **not held
+        out**, because the copy that stays has the same content and holding it
+        would take the very picture that was meant to stay off the wall; and
+        each copy is hashed again against the one that stays right before it
+        moves, so a file that changed since the check is left alone.
+        """
+        if self.library is None or self.removals is None:
+            return {"ok": False, "error": "no library"}
+        if not self.config.http.allow_delete and source in ("http", "mqtt"):
+            _log.warning("refusing to remove duplicates: removal from the network is off")
+            return {"ok": False, "error": "removal from the network is off"}
+        finder = self.duplicate_finder()
+        if groups is None:
+            groups = finder.suggestions()
+        loop = asyncio.get_running_loop()
+        removed_ids: set[int] = set()
+        removed_paths: set[str] = set()
+        skipped: list[dict[str, Any]] = []
+        freed = 0
+        for group in groups:
+            try:
+                keep_id = int(group.get("keep"))
+                remove_ids = [int(i) for i in group.get("remove") or []]
+            except (TypeError, ValueError):
+                skipped.append({"id": None, "why": "not a whole number"})
+                continue
+            keep = await loop.run_in_executor(None, self.library.get, keep_id)
+            keep_digest = (await loop.run_in_executor(None, finder.digest_of, keep.path)
+                           if keep is not None else None)
+            for file_id in remove_ids:
+                if keep is None or not keep_digest:
+                    skipped.append({"id": file_id, "why": "the copy to keep is gone"})
+                    continue
+                if file_id == keep_id:
+                    skipped.append({"id": file_id, "why": "that is the copy to keep"})
+                    continue
+                record = await loop.run_in_executor(None, self.library.get, file_id)
+                if record is None or record.path == keep.path:
+                    skipped.append({"id": file_id, "why": "not in the library any more"})
+                    continue
+                digest = await loop.run_in_executor(None, finder.digest_of, record.path)
+                if digest != keep_digest:
+                    skipped.append({"id": file_id, "why": "no longer the same file"})
+                    continue
+                moved = await self._move_to_trash(
+                    record, source="duplicates", hold=False, duplicate_of=keep.path)
+                if moved is None:
+                    skipped.append({"id": file_id, "why": "could not be moved"})
+                    continue
+                removed_ids.add(file_id)
+                removed_paths.add(record.path)
+                freed += int(record.size or 0)
+        finder.drop(removed_ids)
+        if removed_ids:
+            _log.info("removed %d duplicate(s), %d bytes", len(removed_ids), freed)
+            self.playlist.refresh()
+            self.invalidate_stats()
+            self._dirty = True
+            if any(r.path in removed_paths for r in (getattr(self, "current", None) or [])):
+                await self._advance()
+        return {"ok": True, "removed": len(removed_ids), "freed": freed,
+                "skipped": skipped}
 
     async def _restore_removed(self, stored_as: str) -> dict[str, Any]:
         """Put a removed picture back where it came from.

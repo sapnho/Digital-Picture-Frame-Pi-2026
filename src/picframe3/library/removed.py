@@ -77,12 +77,17 @@ class RemovalLog:
 
     # -- writing -----------------------------------------------------------
     def record(self, record: Any, stored_as: str, *, source: str = "",
-               digest: str = "", reason: str = "") -> dict[str, Any]:
+               digest: str = "", reason: str = "",
+               duplicate_of: str = "") -> dict[str, Any]:
         """Note one removal.  ``record`` is a :class:`~picframe3.library.db.Record`.
 
         ``reason`` is set when the frame removed the file itself because it
         was broken (``picframe3 scan --move-unreadable``), so that the row in
         the Removed tab says why, rather than looking like somebody's choice.
+
+        ``duplicate_of`` is the path of the identical file that was kept, when
+        the removal came from the duplicate check: the row then says where the
+        picture still is, which is the whole answer to "why is it gone?".
         """
         entry: dict[str, Any] = {
             "stored_as": stored_as,
@@ -123,6 +128,8 @@ class RemovalLog:
             "purged_at": None,
             "reason": reason or None,
         }
+        if duplicate_of:
+            entry["duplicate_of"] = duplicate_of
         self._append(entry)
         return entry
 

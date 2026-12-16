@@ -615,6 +615,150 @@ async function loadLibrary(more) {
   if ($("#folder").options.length <= 1) await fillGridFolders();
 }
 
+/* ------------------------------------------------------------ duplicates */
+/* Identical files, found by the frame in a thread of its own: the page starts
+   the check and asks again each second until it says it is done. Settling a
+   group moves the extra copies to the Removed tab -- nothing is deleted here. */
+let dupesTimer = null;
+
+function dupesClose() {
+  clearTimeout(dupesTimer);
+  dupesTimer = null;
+  $("#dupes").hidden = true;
+}
+$("#dupes-close").onclick = dupesClose;
+
+$("#dupes-open").onclick = async () => {
+  $("#dupes").hidden = false;
+  $("#dupes-list").innerHTML = "";
+  $("#dupes-all").hidden = true;
+  $("#dupes-status").textContent = "Starting…";
+  try {
+    await api("/api/duplicates/scan", { method: "POST" });
+  } catch (err) {
+    $("#dupes-status").textContent = `Could not start the check: ${err.message}`;
+    return;
+  }
+  dupesPoll();
+};
+
+async function dupesPoll() {
+  clearTimeout(dupesTimer);
+  let found;
+  try {
+    found = await api("/api/duplicates");
+  } catch (err) {
+    $("#dupes-status").textContent = `Could not read the result: ${err.message}`;
+    return;
+  }
+  if ($("#dupes").hidden) return;
+  drawDuplicates(found);
+  if (found.state === "running") dupesTimer = setTimeout(dupesPoll, 1000);
+}
+
+function drawDuplicates(found) {
+  const status = $("#dupes-status");
+  const all = $("#dupes-all");
+  const list = $("#dupes-list");
+  all.hidden = true;
+  if (found.state === "running") {
+    status.textContent = found.total
+      ? `Reading ${fmt(found.done)} of ${fmt(found.total)} files that could be copies…`
+      : "Looking…";
+    return;
+  }
+  if (found.state === "failed") {
+    status.textContent = `The check failed: ${found.error || "unknown error"}`;
+    return;
+  }
+  if (found.state !== "done") {
+    status.textContent = "";
+    return;
+  }
+  list.innerHTML = "";
+  if (!found.group_count) {
+    status.textContent = "No duplicates: every file in the library is different.";
+    return;
+  }
+  const n = found.group_count;
+  status.textContent =
+    `${fmt(n)} picture${n === 1 ? " exists" : "s exist"} more than once: ` +
+    `${fmt(found.extra_files)} extra cop${found.extra_files === 1 ? "y" : "ies"}, ` +
+    `${bytes(found.wasted_bytes)} in all.` +
+    (found.groups.length < n ? ` Showing the first ${fmt(found.groups.length)}.` : "") +
+    (found.unreadable ? ` ${fmt(found.unreadable)} could not be read and were skipped.` : "");
+
+  all.hidden = false;
+  all.textContent = `Remove all ${fmt(found.extra_files)} extra cop${
+    found.extra_files === 1 ? "y" : "ies"}`;
+  all.title = "In every group the first copy stays, the way it is chosen below.";
+  all.onclick = async () => {
+    if (!confirm(
+      `Keep one copy of each of the ${fmt(n)} pictures and move the other ` +
+      `${fmt(found.extra_files)} to the Removed tab?\n\n` +
+      "The copy that is selected in each group stays. You can put the others " +
+      "back, or delete them for good, from the Removed tab.")) return;
+    await dupesSettle({ all: true }, all);
+  };
+
+  found.groups.forEach((group, i) => list.appendChild(dupeRow(group, i)));
+}
+
+function dupeRow(group, i) {
+  const row = document.createElement("article");
+  row.className = "dupe";
+  const first = group[0];
+  const copies = group.map((f) =>
+    `<label class="copy" title="${escapeHtml(f.path)}">` +
+      `<input type="radio" name="dupe-${i}" value="${f.id}"${f.keep ? " checked" : ""}>` +
+      `<span class="path">${escapeHtml(f.path)}</span>` +
+      `<span class="when">${escapeHtml(new Date(f.mtime * 1000).toLocaleDateString())}</span>` +
+    `</label>`).join("");
+  row.innerHTML =
+    `<span class="shot"><img loading="lazy" alt="" src="${thumbUrl(first)}"></span>` +
+    `<div class="what">` +
+      `<strong>${escapeHtml(first.basename)}</strong>` +
+      `<div class="line">${group.length} copies, ${bytes(first.size)} each` +
+        `${first.is_video ? " · video" : ""} · keep:</div>` +
+      copies +
+    `</div>` +
+    `<div class="actions"></div>`;
+  row.querySelector("img").onload = (e) => e.target.classList.add("ready");
+  const button = document.createElement("button");
+  button.className = "btn";
+  button.type = "button";
+  button.textContent = "Remove the others";
+  button.title = "Keep the selected copy; move the rest to the Removed tab.";
+  button.onclick = async () => {
+    const keep = Number(row.querySelector("input:checked").value);
+    const remove = group.map((f) => f.id).filter((id) => id !== keep);
+    await dupesSettle({ groups: [{ keep, remove }] }, button);
+  };
+  row.querySelector(".actions").appendChild(button);
+  return row;
+}
+
+async function dupesSettle(body, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Removing…";
+  try {
+    const result = await api("/api/duplicates/remove",
+                             { method: "POST", body: JSON.stringify(body) });
+    if (result.skipped && result.skipped.length) {
+      const why = [...new Set(result.skipped.map((s) => s.why))].join("; ");
+      alert(`${result.removed} moved, ${result.skipped.length} left where they are: ${why}.`);
+    }
+  } catch (err) {
+    alert(`Could not remove them: ${err.message}. ` +
+          "(403 means removal over the network is switched off in the settings.)");
+  }
+  button.disabled = false;
+  button.textContent = label;
+  dupesPoll();
+  loadLibrary();
+}
+
 /* --------------------------------------------------------------- upload */
 /* Pictures and folders dropped on the page, or chosen with a button, go to the
    frame one file per request: PUT /api/upload with the file as the body.  That
@@ -1004,6 +1148,10 @@ function removalRow(r) {
       (r.reason
         ? `<div class="line">Could not be read: ${escapeHtml(r.reason)}</div>`
         : "") +
+      (r.duplicate_of
+        ? `<div class="line" title="${escapeHtml(r.duplicate_of)}">Same file as ${
+            escapeHtml(r.duplicate_of)}, which stays</div>`
+        : "") +
       `<div class="line from" title="${escapeHtml(r.original_path)}">${
         escapeHtml(r.original_path)}</div>` +
       (r.restored_at
@@ -1147,7 +1295,7 @@ async function emptyTrash() {
 function sourceName(source) {
   return { http: "web page", mqtt: "Home Assistant", keyboard: "keyboard",
            gpio: "button", touch: "screen", internal: "frame",
-           scan: "picframe3 scan" }[source] || source;
+           scan: "picframe3 scan", duplicates: "duplicate check" }[source] || source;
 }
 
 /* "Yesterday at 14:03" beats an ISO timestamp for the question actually being

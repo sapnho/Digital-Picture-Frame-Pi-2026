@@ -191,7 +191,28 @@
       <label class="inline"><input id="only-selected" type="checkbox">
         Only the ones the frame is showing</label>
       <button id="rescan" class="btn">Rescan</button>
+      <button id="dupes-open" class="btn" type="button"
+              title="Look for pictures that exist more than once">Find duplicates</button>
     </div>
+    <!-- Identical files only: the same bytes, whatever they are called and
+         wherever they are. The copy you keep stays where it is; the others go
+         to the Removed tab like any removed picture. -->
+    <section id="dupes" class="dupes" hidden>
+      <div class="dupes-head">
+        <div>
+          <strong>Duplicates</strong>
+          <p class="muted">Files that are exactly the same. Choose the copy to
+            keep; the others move to the Removed tab, where you can put them
+            back or delete them for good.</p>
+        </div>
+        <div class="dupes-actions">
+          <button id="dupes-all" class="btn btn-danger" type="button" hidden></button>
+          <button id="dupes-close" class="btn" type="button">Close</button>
+        </div>
+      </div>
+      <p id="dupes-status" class="muted" role="status"></p>
+      <div id="dupes-list" class="dupes-list"></div>
+    </section>
     <p id="library-count" class="muted library-count"></p>
     <div id="grid" class="grid"></div>
     <p id="grid-empty" class="empty" hidden>Nothing matches.</p>

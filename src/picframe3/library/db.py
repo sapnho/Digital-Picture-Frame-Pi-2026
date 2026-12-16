@@ -694,6 +694,19 @@ class Library:
         return [(r["id"], r["path"]) for r in self.connect().execute(
             "SELECT id, path FROM files WHERE size=? AND held=0", (int(size),))]
 
+    def shared_size_records(self) -> list[Record]:
+        """Every indexed file that has at least one other file of its size.
+
+        The duplicate check's starting point.  Two files of different sizes
+        cannot be the same file, so the check hashes only these, and on a
+        library where nothing was ever copied that is nobody.  Videos and
+        pictures alike; ordered by size so a group is read together.
+        """
+        return self.query(
+            "SELECT * FROM files WHERE size>0 AND size IN ("
+            "  SELECT size FROM files WHERE size>0 GROUP BY size HAVING COUNT(*)>1"
+            ") ORDER BY size, id")
+
     def mark_held(self, file_id: int, digest: str) -> None:
         with self.transaction() as conn:
             conn.execute("UPDATE files SET held=1, digest=? WHERE id=?",

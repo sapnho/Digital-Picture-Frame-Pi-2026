@@ -914,6 +914,44 @@ class HttpServer:
             # nothing but the read.
             return FileResponse(record.path)
 
+        # -- duplicates ------------------------------------------------
+        # Identical files only, found in a thread of their own; the page asks
+        # again until the check says it is done.  Removing goes the frame's
+        # usual way, so every extra copy is in the Removed tab afterwards.
+        @api.get("/api/duplicates", dependencies=guard)
+        async def duplicates(limit: int = Query(100, le=1000)):
+            return await _in_thread(self.app.duplicate_finder().status, limit)
+
+        @api.post("/api/duplicates/scan", dependencies=guard)
+        async def duplicates_scan():
+            """Start a check, unless one is already running."""
+            if self.app.library is None:
+                raise HTTPException(503, "no library")
+            finder = self.app.duplicate_finder()
+            started = finder.start()
+            return {"started": started, **await _in_thread(finder.status, 0)}
+
+        @api.post("/api/duplicates/remove", dependencies=guard)
+        async def duplicates_remove(body: dict | None = None):
+            """Keep one copy of each, move the others to the Removed tab.
+
+            ``{"groups": [{"keep": 12, "remove": [30, 31]}]}`` settles those
+            groups; ``{"all": true}`` settles every group the last check found
+            with the copy it suggested.
+            """
+            body = dict(body or {})
+            if body.get("all"):
+                groups = None
+            else:
+                groups = body.get("groups")
+                if not isinstance(groups, list) or not groups:
+                    raise HTTPException(422, "send groups, or all: true")
+                groups = [g for g in groups if isinstance(g, dict)]
+            result = await self.app._remove_duplicates(groups, source="http")
+            if not result.get("ok"):
+                raise HTTPException(403, result.get("error", "cannot remove them"))
+            return result
+
         # -- removed pictures ------------------------------------------
         # The journal, not the folder listing: the folder only knows there is
         # a file called IMG_4312.jpg, while the journal knows it was taken in
@@ -1600,6 +1638,7 @@ def _removal(entry: dict, folder: str, hold: dict | None = None) -> dict:
         "removed_iso": entry.get("removed_iso") or "",
         "source": entry.get("source") or "",
         "reason": entry.get("reason") or "",
+        "duplicate_of": entry.get("duplicate_of") or "",
         "taken_at": entry.get("taken_at"),
         "taken_iso": entry.get("taken_iso") or "",
         "title": entry.get("title") or "",
