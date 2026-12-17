@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Reading is all the checks need.  Only the release job at the end may write.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -159,3 +163,21 @@ jobs:
           pip install --upgrade build
           python -m build --sdist --outdir dist .
           tar tzf dist/*.tar.gz | grep -q '/LICENSE$'
+
+  # The Releases box on the front page. Publishes the version that is on main
+  # when there is no release for it yet, with the text from the changelog.
+  # To stop publishing, delete this job; nothing else depends on it.
+  release:
+    needs: [test, docs, packaging, package]
+    if: github.event_name == 'push' && github.repository == 'sapnho/Digital-Picture-Frame-Pi-2026'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # One at a time, so two quick pushes cannot both publish.
+    concurrency:
+      group: release
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/release.py
+        env:
+          GH_TOKEN: ${{ github.token }}
