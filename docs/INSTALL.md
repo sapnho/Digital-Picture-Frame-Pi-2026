@@ -105,7 +105,7 @@ sudo apt update
 sudo apt install -y --no-install-recommends \
   python3-venv python3-dev gcc \
   libegl1 libgles2 libgbm1 libdrm2 \
-  fonts-dejavu-core libraqm0 \
+  fonts-dejavu-core libraqm0 fonts-noto-core fonts-noto-cjk \
   python3-gi gir1.2-gst-plugins-base-1.0 \
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 

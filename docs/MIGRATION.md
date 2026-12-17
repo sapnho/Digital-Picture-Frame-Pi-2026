@@ -96,7 +96,9 @@ width, which cropped the taller of the two. Nothing is cropped now; the gap
 absorbs the difference.
 
 **The clock and captions are real text.** Pillow with libraqm shapes Arabic,
-Hebrew and Indic scripts correctly; pi3d's `FixedString` could not.
+Hebrew and Indic scripts correctly; pi3d's `FixedString` could not. DejaVu has no
+glyphs for Chinese, Japanese, Korean, Thai or Indic scripts, so those come from
+Noto fonts (`fonts-noto-core`, `fonts-noto-cjk`; the installer adds both).
 
 **Videos crossfade.** The video is the slide texture, so it fades in and out
 like a photograph and the captions stay on top. There is no separate VLC window.

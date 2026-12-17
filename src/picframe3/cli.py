@@ -564,6 +564,9 @@ def cmd_doctor(args) -> int:
 
     check("fonts", textstyle.font_available(), "",
           "sudo apt install fonts-dejavu-core")
+    check("fonts for CJK, Thai and Indic captions", bool(textstyle.fallback_paths()),
+          "none installed: those scripts would show as empty boxes",
+          "sudo apt install fonts-noto-core fonts-noto-cjk")
 
     # -- library
     for folder in config.library.picture_folders:

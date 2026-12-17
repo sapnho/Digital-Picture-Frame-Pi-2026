@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.39.0 (2026-12-17)
+
+- Captions in Chinese, Japanese, Korean, Thai and Indic scripts show real letters instead of empty boxes
+
 ## 3.38.0 (2026-12-17)
 
 - Show log in Settings, under Logging, with a button to copy it for a bug report ([#28](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/28))

@@ -230,6 +230,7 @@ REQUIRED_PACKAGES=(
 )
 OPTIONAL_PACKAGES=(
   fonts-dejavu-core libraqm0                # captions, incl. shaped scripts
+  fonts-noto-core fonts-noto-cjk            # glyphs for Thai, Indic, Chinese, Japanese, Korean
   python3-gi gir1.2-glib-2.0                # GStreamer bindings…
   gir1.2-gst-plugins-base-1.0
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good
