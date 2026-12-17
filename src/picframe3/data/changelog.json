@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.38.0",
+   "date": "2026-12-17",
+   "items": [
+    {
+     "text": "Show log in Settings, under Logging, with a button to copy it for a bug report (#28)",
+     "issues": [
+      28
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.37.2",
    "date": "2026-12-17",
    "items": [

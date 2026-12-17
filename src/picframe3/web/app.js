@@ -1523,7 +1523,7 @@ function hiddenNote(n) {
 
 function stashParts() {
   const stash = $("#stash");
-  for (const id of ["sheet-extra", "all-extra", "updates-panel", "history-panel"]) {
+  for (const id of ["sheet-extra", "all-extra", "updates-panel", "history-panel", "log-panel"]) {
     const el = document.getElementById(id);
     if (el && el.parentNode !== stash) stash.appendChild(el);
   }
@@ -1582,6 +1582,7 @@ function renderMain() {
     const slot = $("#slot");
     if (x.name === "updates") { slot.replaceWith($("#updates-panel")); openUpdatesPanel(); }
     else if (x.name === "mcp") { slot.replaceWith($("#all-extra")); drawAiTagNote(true); }
+    else if (x.name === "logging") { slot.replaceWith($("#log-panel")); closeFrameLog(); }
     else slot.remove();
     const box = $("#rows");
     x.fields.filter((f) => showAdv || !f.advanced)
@@ -3045,6 +3046,78 @@ async function showUpdateLog() {
 $("#update-check").onclick = () => lookForUpdate();
 $("#update-install").onclick = () => installUpdate();
 $("#update-log").onclick = () => showUpdateLog();
+
+/* ---- The frame's log ------------------------------------------------------
+   What `journalctl` shows over SSH, for people who would rather not. The frame
+   takes passwords, mail addresses and coordinates out before it answers. */
+function closeFrameLog() {
+  $("#log-box").hidden = true;
+  $("#log-show").textContent = "Show log";
+  $("#log-show").setAttribute("aria-expanded", "false");
+}
+
+async function loadFrameLog() {
+  const pre = $("#log-text"), note = $("#log-note");
+  const again = $("#log-refresh"), copy = $("#log-copy");
+  again.disabled = true;
+  note.textContent = "Reading the log…";
+  try {
+    const body = await api("/api/log");
+    pre.textContent = body.log || "";
+    pre.hidden = copy.hidden = !body.log;
+    note.textContent = !body.log ? "The log is empty."
+      : body.source === "memory"
+        ? "Newest line at the bottom. The system's own log can't be read here, " +
+          "so this begins with the frame's last start."
+        : "Newest line at the bottom.";
+    pre.scrollTop = pre.scrollHeight;
+  } catch (err) {
+    note.textContent = "The log could not be read just now.";
+  }
+  again.disabled = false;
+}
+
+async function toggleFrameLog() {
+  if (!$("#log-box").hidden) { closeFrameLog(); return; }
+  $("#log-box").hidden = false;
+  $("#log-show").textContent = "Hide log";
+  $("#log-show").setAttribute("aria-expanded", "true");
+  await loadFrameLog();
+}
+
+/* navigator.clipboard only exists on https and localhost, and a frame is
+   neither, so the old way has to do: select it in a box and say "copy". */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (err) { /* plain http */ }
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.appendChild(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+  box.remove();
+  return ok;
+}
+
+async function copyFrameLog() {
+  const version = $("#frame-version").textContent.trim();
+  /* Between fences, GitHub shows it as it is; without them a "#12" in a file
+     name becomes a link to an issue. */
+  const ok = await copyText(
+    (version ? version + "\n" : "") + "```\n" + $("#log-text").textContent + "\n```\n");
+  const said = $("#log-said");
+  said.textContent = ok ? "Copied" : "Could not copy. Select the text and copy it by hand.";
+  setTimeout(() => { said.textContent = ""; }, ok ? 2500 : 6000);
+}
+
+$("#log-show").onclick = () => toggleFrameLog();
+$("#log-refresh").onclick = () => loadFrameLog();
+$("#log-copy").onclick = () => copyFrameLog();
 
 /* What's new: the history of every version, from the changelog that is
    written out of the commit messages and ships with the code.  Fetched the

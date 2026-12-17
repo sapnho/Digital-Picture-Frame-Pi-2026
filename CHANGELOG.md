@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.38.0 (2026-12-17)
+
+- Show log in Settings, under Logging, with a button to copy it for a bug report ([#28](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/28))
+
 ## 3.37.2 (2026-12-17)
 
 - The "Saved to the config file" message goes away by itself and never shows next to "Waiting to be saved"

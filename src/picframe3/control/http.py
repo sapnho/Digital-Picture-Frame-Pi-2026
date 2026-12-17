@@ -705,6 +705,17 @@ class HttpServer:
 
             return {"log": await _in_thread(read_log_tail, 60)}
 
+        @api.get("/api/log", dependencies=guard)
+        async def frame_log(lines: int = Query(200, ge=1, le=1000)):
+            """The frame's own last log lines, for "Show log" in Settings.
+
+            Passwords, mail addresses and coordinates are taken out here and
+            not in the page, so nothing that reads this gets to see them.
+            """
+            from .. import logbook
+
+            return await _in_thread(logbook.read, self.app.config, lines)
+
         @api.get("/api/changelog", dependencies=guard)
         async def changelog():
             """What changed in each version, newest first.

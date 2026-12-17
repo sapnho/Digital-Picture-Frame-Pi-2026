@@ -319,6 +319,22 @@
           <pre id="update-log-text" class="update-log" hidden></pre>
         </div>
       </div>
+      <div id="log-panel" class="upd">
+        <p class="upd-line log-line">What the frame has been doing, and what went wrong.
+          <button id="log-show" class="linkish" type="button"
+                  aria-expanded="false" aria-controls="log-box">Show log</button></p>
+        <div id="log-box" hidden>
+          <p id="log-note" class="fnote" role="status"></p>
+          <pre id="log-text" class="update-log frame-log" tabindex="0"
+               aria-label="The frame's log" hidden></pre>
+          <div class="update-actions">
+            <button id="log-copy" class="btn" type="button" hidden>Copy</button>
+            <button id="log-refresh" class="linkish" type="button">Refresh</button>
+            <span id="log-said" class="muted" role="status"></span>
+          </div>
+          <p class="fnote">Passwords, mail addresses and coordinates are taken out. File and folder names are not, so have a look before you post it somewhere.</p>
+        </div>
+      </div>
       <div id="history-panel" class="upd">
         <h2 class="gh" id="release-head">Release history</h2>
         <p class="fnote">Every version, newest first. Written from the commit messages and shipped with the frame, so it works without internet.</p>

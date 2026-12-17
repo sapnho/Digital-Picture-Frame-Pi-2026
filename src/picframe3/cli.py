@@ -65,6 +65,12 @@ def setup_logging(level: str = "INFO", file: str = "", journald: bool = True) ->
             "%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
         root.addHandler(rotating)
 
+    # And the last lines in memory, for "Show log" on the settings page where
+    # the journal cannot be read.
+    from .logbook import memory
+
+    root.addHandler(memory)
+
     for noisy in ("PIL", "uvicorn", "uvicorn.error", "asyncio", "aiomqtt"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 

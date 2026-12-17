@@ -1018,6 +1018,10 @@ body:has(.sheet-backdrop[data-open]) { overflow: hidden; }
   font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: inherit; cursor: copy; user-select: all; }
 .upd-line #frame-serial-said { margin-left: 8px; font-size: 13px; }
+#log-panel { margin-bottom: 16px; }
+.upd .log-line { margin: 0; }
+#log-said { font-size: 13px; }
+.upd .frame-log { max-height: 460px; word-break: normal; overflow-wrap: anywhere; }
 .upd .changelog { max-height: none; max-width: none; font-size: 14px; }
 .upd .changelog h4 { font-size: 15px; margin: 16px 0 4px; }
 

@@ -455,6 +455,7 @@ costs no extra traffic.
 | `GET /api/config/schema` | every setting with its type, label, explanation, legal values, default, and whether it takes effect without a restart — generated from the dataclasses, and what the Settings tab draws itself from |
 | `PATCH /api/config` | `{"slideshow.interval": 90}`; add `?persist=true` to write the config file |
 | `POST /api/geo/preview` | `{"detail": "custom", "key_order": [["village","town"],["country"]]}` → what that would write under the picture currently on screen, plus the address keys that picture's own reply carries. Reads the geocache only; never makes a network request |
+| `GET /api/log` | the frame's last log lines, newest last: `{"log": "…", "source": "journal"}`. `?lines=` takes 1 to 1000 (default 200). `source` is `memory` when the frame may not read the system journal; the lines then start with the last start of the frame. Passwords, mail addresses and coordinates are taken out |
 | `POST /api/restart` | stop cleanly and come back up; saves the configuration first unless `?save=false` |
 | `POST /api/shutdown` | stop cleanly, then ask systemd to power the Pi off; saves the configuration first unless `?save=false`. Answers `503` where there is no systemd to ask, which is also what `state.can_shutdown` says |
 | `POST /api/quit` | stop, and stay stopped: the process exits 143, and `RestartPreventExitStatus=143` in the unit keeps systemd from starting it again. `sudo systemctl start picframe3@<user>` brings it back |
