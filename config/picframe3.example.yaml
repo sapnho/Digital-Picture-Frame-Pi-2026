@@ -184,7 +184,13 @@ viewer:
   # the top left and bright at the bottom right. The float styles sit on the
   # board and have no shadow inside the opening either way.
   mat_light: lamp
-  font: null              # Path to a .ttf. Empty finds DejaVu, Noto or Liberation. Other scripts fall back to Noto.
+  # Path to a .ttf. Empty finds DejaVu, Noto or Liberation. Characters it
+  # has no glyph for (Chinese, Japanese, Korean, Thai, Indic…) are drawn
+  # with a Noto fallback font when fonts-noto-core and fonts-noto-cjk are
+  # installed. Han characters with no kana or Hangul beside them take the
+  # letter shapes of the frame's locale: zh_TW Traditional, zh_CN
+  # Simplified, ko_KR Korean, anything else Japanese.
+  font: null
   # What is written over the picture, in the order it is written.
   show_text: [title, caption, date, location]
   text_size: 34           # Caption type size, in pixels at 1080p.
