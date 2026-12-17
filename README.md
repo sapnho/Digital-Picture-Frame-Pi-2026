@@ -234,6 +234,7 @@ image file, which is also how the renderer is tested in CI.
 
 ## Documentation
 
+- [CHANGELOG.md](CHANGELOG.md) — what changed in each version
 - [docs/INSTALL.md](docs/INSTALL.md) — step-by-step installation on a Pi
 - [docs/CONFIG.md](docs/CONFIG.md) — every setting, with defaults
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit together

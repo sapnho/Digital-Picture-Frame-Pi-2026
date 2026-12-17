@@ -5,6 +5,7 @@ Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by h
 ## 3.37.1 (2026-12-17)
 
 - Fix import order in health.py so CI passes
+- README links to the changelog ([#28](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/28))
 
 ## 3.37.0 (2026-12-17)
 

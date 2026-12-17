@@ -8,6 +8,12 @@
     {
      "text": "Fix import order in health.py so CI passes",
      "issues": []
+    },
+    {
+     "text": "README links to the changelog (#28)",
+     "issues": [
+      28
+     ]
     }
    ]
   },
