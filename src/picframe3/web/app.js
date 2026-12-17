@@ -2807,6 +2807,18 @@ document.querySelectorAll("[data-theme-pick]").forEach((b) => {
 });
 markThemePills();
 
+/* A confirmation, not a permanent fixture: it says what happened and then
+   goes away by itself, unless something else has written to the line since. */
+let flashTimer = null;
+function flashStatus(text, ms = 4000) {
+  const el = $("#saved");
+  el.textContent = text;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    if (el.textContent === text) el.textContent = "";
+  }, ms);
+}
+
 $("#save").onclick = async () => {
   const btn = $("#save"), label = btn.textContent;
   if (btn.disabled) return;
@@ -2823,7 +2835,7 @@ $("#save").onclick = async () => {
     const wait = 600 - (Date.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     take(); refreshChrome();
-    $("#saved").textContent = "Saved to the config file.";
+    flashStatus("Saved to the config file.");
     btn.classList.remove("is-busy");
     btn.classList.add("is-done");
     btn.textContent = "Saved";
@@ -3121,6 +3133,10 @@ function renderRestartNotice() {
     if (bar) bar.classList.toggle("is-clean", !unsaved);
   }
   $("#save-state").hidden = !unsaved;
+  /* "Saved" and "Waiting to be saved" can never both be true. */
+  if (unsaved && $("#saved").textContent === "Saved to the config file.") {
+    $("#saved").textContent = "";
+  }
 
   if (!pending.length) { notice.hidden = true; return; }
   notice.hidden = false;

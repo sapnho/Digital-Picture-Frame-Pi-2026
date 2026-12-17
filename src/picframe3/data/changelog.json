@@ -2,6 +2,16 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.37.2",
+   "date": "2026-12-17",
+   "items": [
+    {
+     "text": "The \"Saved to the config file\" message goes away by itself and never shows next to \"Waiting to be saved\"",
+     "issues": []
+    }
+   ]
+  },
+  {
    "version": "3.37.1",
    "date": "2026-12-17",
    "items": [
