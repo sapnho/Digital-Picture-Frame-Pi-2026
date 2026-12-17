@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.37.1 (2026-12-17)
+
+- Fix import order in health.py so CI passes
+
 ## 3.37.0 (2026-12-17)
 
 - The Settings page shows the Raspberry Pi's serial number, with click to copy

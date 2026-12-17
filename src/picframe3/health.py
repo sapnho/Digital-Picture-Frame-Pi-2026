@@ -21,11 +21,11 @@ starts a new one when that reading has gone stale.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import shutil
 import subprocess
-import functools
 import threading
 import time
 from typing import Any
