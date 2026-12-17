@@ -213,3 +213,38 @@ def test_the_interval_has_a_floor():
     """A frame configured to measure ten times a second would spend its life
     in vcgencmd."""
     assert health.Health(interval=0.1).interval == 5.0
+
+
+# -- serial number -----------------------------------------------------------
+
+@pytest.fixture(autouse=False)
+def fresh_serial():
+    health.serial_number.cache_clear()
+    yield
+    health.serial_number.cache_clear()
+
+
+def test_serial_from_the_devicetree_loses_its_trailing_nul(monkeypatch, fresh_serial):
+    """The kernel hands the serial over as a C string, NUL included."""
+    monkeypatch.setattr(health, "_read",
+                        lambda path: "10000000abcdef12\x00" if "devicetree" in path else None)
+    assert health.serial_number() == "10000000abcdef12"
+
+
+def test_serial_falls_back_to_cpuinfo(monkeypatch, fresh_serial):
+    cpuinfo = "processor\t: 0\nHardware\t: BCM2835\nSerial\t\t: 00000000deadbeef\nModel\t\t: Pi 4\n"
+    monkeypatch.setattr(health, "_read",
+                        lambda path: cpuinfo if path == "/proc/cpuinfo" else None)
+    assert health.serial_number() == "00000000deadbeef"
+
+
+def test_no_serial_anywhere_is_none_not_an_error(monkeypatch, fresh_serial):
+    """A Mac, a VM, an x86 box: the line just does not appear."""
+    monkeypatch.setattr(health, "_read", lambda path: None)
+    assert health.serial_number() is None
+
+
+def test_an_all_zero_cpuinfo_serial_is_not_a_serial(monkeypatch, fresh_serial):
+    monkeypatch.setattr(health, "_read",
+                        lambda path: "Serial\t: 0000000000000000\n" if path == "/proc/cpuinfo" else None)
+    assert health.serial_number() is None

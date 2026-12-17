@@ -1014,6 +1014,10 @@ body:has(.sheet-backdrop[data-open]) { overflow: hidden; }
        border-radius: var(--radius); box-shadow: var(--shadow); }
 .upd-line { margin: 0 0 12px; font-size: 14px; }
 .upd-line .linkish { margin-left: 12px; }
+.upd-line .serial { margin-left: 8px; padding: 0; border: 0; background: none;
+  font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: inherit; cursor: copy; user-select: all; }
+.upd-line #frame-serial-said { margin-left: 8px; font-size: 13px; }
 .upd .changelog { max-height: none; max-width: none; font-size: 14px; }
 .upd .changelog h4 { font-size: 15px; margin: 16px 0 4px; }
 

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.37.0 (2026-12-17)
+
+- The Settings page shows the Raspberry Pi's serial number, with click to copy
+
 ## 3.36.0 (2026-12-16)
 
 - Find duplicate files in the Library and move the extra copies to the Removed list ([#31](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/31))

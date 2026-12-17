@@ -2,6 +2,16 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.37.0",
+   "date": "2026-12-17",
+   "items": [
+    {
+     "text": "The Settings page shows the Raspberry Pi's serial number, with click to copy",
+     "issues": []
+    }
+   ]
+  },
+  {
    "version": "3.36.0",
    "date": "2026-12-16",
    "items": [

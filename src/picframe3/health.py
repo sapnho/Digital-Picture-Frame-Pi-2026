@@ -25,6 +25,7 @@ import logging
 import os
 import shutil
 import subprocess
+import functools
 import threading
 import time
 from typing import Any
@@ -224,6 +225,37 @@ def host_uptime() -> float | None:
         return round(float(raw.split()[0]), 1)
     except (IndexError, ValueError):
         return None
+
+
+#: Where the kernel writes the board's serial number on a Raspberry Pi.
+_SERIAL_PATHS = ("/sys/firmware/devicetree/base/serial-number",)
+_CPUINFO = "/proc/cpuinfo"
+
+
+@functools.lru_cache(maxsize=1)
+def serial_number() -> str | None:
+    """The Raspberry Pi's serial number, or None on anything that has none.
+
+    It is printed on no sticker and shown nowhere else, which is the point:
+    someone with several frames can write it on the box and tell them apart.
+    Unlike a MAC address there is exactly one per board, and it survives a
+    new SD card.  It never changes, so it is read once.
+    """
+    for path in _SERIAL_PATHS:
+        # The devicetree value is a C string, so it ends in a NUL byte that
+        # str.strip() does not count as whitespace.
+        raw = _read(path)
+        if raw:
+            value = raw.replace("\x00", "").strip()
+            if value:
+                return value
+    # Older kernels only offer it as a "Serial : ..." line in cpuinfo.
+    text = _read(_CPUINFO)
+    for line in (text or "").splitlines():
+        key, _, value = line.partition(":")
+        if key.strip().lower() == "serial" and value.strip().strip("0"):
+            return value.strip()
+    return None
 
 
 def sample(disk_path: str = "") -> dict[str, Any]:

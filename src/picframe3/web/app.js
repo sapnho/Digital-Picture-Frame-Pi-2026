@@ -2922,6 +2922,9 @@ function renderUpdate() {
   }
 
   $("#frame-version").textContent = state.version ? `picframe3 ${state.version}` : "";
+  /* The Pi's serial number, for labelling the box.  Not every machine has one. */
+  $("#frame-serial-line").hidden = !state.serial;
+  $("#frame-serial").textContent = state.serial || "";
   $("#verbtn").textContent = state.version ? `picframe3 ${state.version} \u00b7 What\u2019s new` : "What\u2019s new";
   $("#update-check").hidden = !(version && u.enabled);
   $("#update-check-said").textContent = u.enabled ? updateCheckSaid : "";
@@ -3151,3 +3154,23 @@ function duration(sec) {
   if (h) return `${h}h ${m}m`;
   return `${m}m`;
 }
+
+/* Click the serial number to copy it. */
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("#frame-serial");
+  if (!button) return;
+  const said = $("#frame-serial-said");
+  try {
+    await navigator.clipboard.writeText(button.textContent);
+    said.textContent = "Copied";
+  } catch (err) {
+    /* No clipboard on plain http: select the text so Ctrl+C works. */
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    said.textContent = "Press Ctrl+C to copy";
+  }
+  setTimeout(() => { said.textContent = ""; }, 2500);
+});

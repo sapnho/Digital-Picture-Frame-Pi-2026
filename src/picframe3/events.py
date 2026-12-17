@@ -169,6 +169,9 @@ class State:
     #: nowhere else -- deliberately not announced over MQTT.
     update: dict[str, Any] = field(default_factory=dict)
     version: str = ""
+    #: The board's serial number (None off a Raspberry Pi); shown beside the
+    #: version on the settings page so a box can be labelled.
+    serial: str | None = None
     uptime: float = 0.0
     fps: float = 0.0
 

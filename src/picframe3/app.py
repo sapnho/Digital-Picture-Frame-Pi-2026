@@ -19,7 +19,7 @@ from .events import Action, Bus, Command, State
 from .gfx import Renderer, create_backend, transitions
 from .gfx import overlays as overlay_builders
 from .gfx.textstyle import TextStyle
-from .health import Health
+from .health import Health, serial_number
 from .library.ai_tags import AiTags
 from .library.db import Library, Record
 from .library.digest import file_digest
@@ -2158,6 +2158,7 @@ class PicFrame:
             motion=self._motion_payload(now),
             update=self.updates.snapshot(),
             version=__version__,
+            serial=serial_number(),
             uptime=round(now - self.started, 1),
             fps=round(self._fps, 2),
         )
