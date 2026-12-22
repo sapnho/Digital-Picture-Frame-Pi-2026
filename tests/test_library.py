@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from picframe3.library.playlist import Filters, Playlist
 from picframe3.library.scanner import Scanner
 
@@ -505,3 +507,32 @@ def test_pictures_indexed_by_an_older_reader_are_read_once_more(tmp_path):
     # ...and only once.
     assert scanner.scan().skipped == 2
     db.close()
+
+
+@pytest.mark.parametrize("order", ["name", "date", "random"])
+def test_a_library_change_does_not_show_the_same_picture_again(library, order):
+    """After a refresh the slideshow carries on; it used to repeat (#34).
+
+    The repeat also left a copy of the picture in the history, so the next
+    "next" and the "previous" after it both seemed to do nothing.
+    """
+    playlist = Playlist(library, order=order, persist=False)
+    first = playlist.next()
+    second = playlist.next()
+    playlist.refresh()                         # a scan found something new
+
+    third = playlist.next()
+    assert [r.id for r in third] != [r.id for r in second]
+    assert [r.id for r in playlist.previous()] == [r.id for r in second]
+    assert [r.id for r in playlist.previous()] == [r.id for r in first]
+
+
+def test_a_library_change_does_not_split_a_portrait_pair(library):
+    playlist = Playlist(library, order="name", portrait_pairs=True, persist=False)
+    for _ in range(playlist.size):
+        if len(playlist.next()) == 2:
+            break
+    pair = list(playlist.current_ids)
+    assert len(pair) == 2, "expected a portrait pair"
+    playlist.refresh()
+    assert not {r.id for r in playlist.next()} & set(pair)

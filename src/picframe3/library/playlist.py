@@ -579,10 +579,23 @@ class Playlist:
             self._pos = -1
         self._future.clear()
         if current and self.order != "shuffle":
+            # The cursor goes *on* the picture on screen, the way
+            # _advance_group() leaves it, so the next picture is the one after
+            # it.  One before it, as this used to be, put the same picture up a
+            # second time after every library change -- and with it a copy in
+            # the history, so one press of "next" and then one of "previous"
+            # did nothing visible (issue #34).
             try:
-                self._pos = self._ids.index(current[0]) - 1
+                self._pos = self._ids.index(current[0])
             except ValueError:
                 self._pos = -1
+            else:
+                # A portrait pair: its partner normally follows, and must not
+                # open the next slide.
+                rest = current[1:]
+                if rest and self._pos + 1 < len(self._ids) \
+                        and self._ids[self._pos + 1] == rest[0]:
+                    self._pos += 1
         _log.info("playlist: %d pictures (order=%s%s)%s", len(self._ids), self.order,
                   f", filtered: {self.filters.describe()}" if self.filters.active else "",
                   f", {len(self._ids) - self._pos - 1} left in round {self._round}"

@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.39.1",
+   "date": "2026-12-22",
+   "items": [
+    {
+     "text": "After a library change the picture on screen is not shown a second time (#34)",
+     "issues": [
+      34
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.39.0",
    "date": "2026-12-17",
    "items": [
