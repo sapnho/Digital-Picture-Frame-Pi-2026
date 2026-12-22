@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.40.0",
+   "date": "2026-12-22",
+   "items": [
+    {
+     "text": "Choose what the left and right mouse buttons do (#35)",
+     "issues": [
+      35
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.39.2",
    "date": "2026-12-22",
    "items": [

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.40.0 (2026-12-22)
+
+- Choose what the left and right mouse buttons do ([#35](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/35))
+
 ## 3.39.2 (2026-12-22)
 
 - A USB stick that reports itself as ATA is mounted too ([#4](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/4))

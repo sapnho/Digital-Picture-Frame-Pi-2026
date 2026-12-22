@@ -186,16 +186,14 @@ class InputWatcher:
 
         if event.value != 1:                      # key/button down only
             return
-        if event.code in (ecodes.BTN_TOUCH, ecodes.BTN_LEFT):
-            if kind == "touch":
-                gesture.active = True
-                gesture.started = time.monotonic()
-                gesture.x0, gesture.y0 = gesture.x1, gesture.y1
-                return
-            self._submit(Action.NEXT)
+        if kind == "touch" and event.code in (ecodes.BTN_TOUCH, ecodes.BTN_LEFT):
+            gesture.active = True
+            gesture.started = time.monotonic()
+            gesture.x0, gesture.y0 = gesture.x1, gesture.y1
             return
-        if event.code == ecodes.BTN_RIGHT:
-            self._submit(Action.PREVIOUS)
+        if event.code in (ecodes.BTN_LEFT, ecodes.BTN_RIGHT):
+            self._on_click(self.config.mouse_left if event.code == ecodes.BTN_LEFT
+                           else self.config.mouse_right)
             return
         name = ecodes.KEY.get(event.code)
         if isinstance(name, (list, tuple)):
@@ -208,6 +206,20 @@ class InputWatcher:
         if self._wake():
             return
         self.app.bus.submit(Command(action, source="input"))
+
+    def _on_click(self, action_name: str) -> None:
+        # Asked here as well as in _wanted: a keyboard with a touchpad is one
+        # device, read as a keyboard, and its buttons arrive with the mouse off.
+        if not self.config.mouse:
+            return
+        # Like a key: while the screen is off, a click only turns it back on.
+        if self._wake():
+            return
+        try:
+            action = physical_action(Action(action_name))
+        except ValueError:                        # "none": the button is unused
+            return
+        self._submit(action)
 
     def _finish_gesture(self, gesture: Gesture) -> None:
         if not gesture.active:

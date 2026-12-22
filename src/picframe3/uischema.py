@@ -230,8 +230,14 @@ NOTES = {
     "mcp.use_ai_tags": "Let the tag filter and the library search find the tags an assistant gave your pictures, as well as the tags written in the photo files. AI tags live only in the frame's index, never in the files. Off leaves them unused until it is switched on again.",
     "http.cors_origins": "Named sites that may call this API from a browser, e.g. `https://ha.example.com`. Anything listed here can do everything this page can do — skip pictures, change settings, remove photographs — on behalf of anyone who visits it while on your network. Leave it empty unless you are embedding the API somewhere. `*` is refused: it would grant that to every site on the web.",
     "input.keyboard": "A keyboard plugged into the Pi, read straight from evdev.",
-    "input.touch": "A touchscreen: tap right half for next, left for previous.",
-    "input.mouse": "Off by default; a stray mouse should not skip pictures.",
+    "input.touch": "A touchscreen: swipe left for the next picture, right for the previous one. "
+                   "A tap shows the caption, a tap near the top pauses or resumes, and a "
+                   "swipe down turns the screen off.",
+    "input.mouse": "A mouse plugged into the Pi. There is no pointer on the screen: each button "
+                   "does one thing, wherever the mouse is. Off by default; a stray mouse should "
+                   "not skip pictures.",
+    "input.mouse_left": "What a click with the left button does, while the mouse is switched on.",
+    "input.mouse_right": "What a click with the right button does, while the mouse is switched on.",
     "input.gpio_buttons": "BCM pin numbers, e.g. `{\"next\": 17, \"pause\": 27}`.",
     "input.gpio_pull_up": "Buttons wired to ground, which is the usual way.",
     "input.wake_on_input": "Any button press turns the screen back on.",
@@ -289,6 +295,8 @@ LABELS = {
     "power.dim_schedule": "Dimming",
     "input.gpio_buttons": "Push buttons",
     "input.keymap": "Keyboard keys",
+    "input.mouse_left": "Left mouse button",
+    "input.mouse_right": "Right mouse button",
     "fps_limit": "Frame rate limit",
     "kenburns": "Ken Burns pan and zoom",
     "kenburns_style": "Ken Burns movement",
@@ -618,6 +626,11 @@ LIMITS: dict[str, tuple[float | None, float | None]] = {
     "network.reboot_if_seen_minutes": (0.0, None),
 }
 
+#: What a mouse button may do.  Removing a picture and quitting are left out:
+#: a click is too easy to make by accident.
+MOUSE_ACTIONS = ["next", "previous", "pause", "display_toggle", "info_toggle",
+                 "clock_toggle", "none"]
+
 #: Explicit control choices, where the type alone cannot say.
 CHOICES: dict[str, list[str]] = {
     "display.backend": ["auto", "kms", "headless"],
@@ -631,6 +644,8 @@ CHOICES: dict[str, list[str]] = {
     "mail.after_fetch": ["keep", "delete"],
     "viewer.mat_light": ["lamp", "top_left", "even"],
     "slideshow.kenburns_style": ["zoom", "pan"],
+    "input.mouse_left": MOUSE_ACTIONS,
+    "input.mouse_right": MOUSE_ACTIONS,
 }
 
 #: Controls that need a list of options built at runtime.
@@ -652,6 +667,8 @@ DYNAMIC: dict[str, str] = {
     "mail.security": "mail-security",
     "mail.after_fetch": "mail-after",
     "viewer.locale": "locales",
+    "input.mouse_left": "mouse-actions",
+    "input.mouse_right": "mouse-actions",
 }
 
 #: Fields nobody should meet before the ones that matter.
@@ -773,6 +790,15 @@ def _options() -> dict[str, list[dict[str, str]]]:
         "mail-after": pairs([
             ("keep", "Keep the mail in the mailbox"),
             ("delete", "Delete the mail once its pictures are on the frame"),
+        ]),
+        "mouse-actions": pairs([
+            ("next", "Next picture"),
+            ("previous", "Previous picture"),
+            ("pause", "Pause or resume"),
+            ("display_toggle", "Screen on or off"),
+            ("info_toggle", "Show or hide the caption"),
+            ("clock_toggle", "Show or hide the clock"),
+            ("none", "Nothing"),
         ]),
         "sync-directions": pairs([
             ("sendreceive", "Send & receive \u2014 two-way"),
@@ -1147,6 +1173,7 @@ JOBS = [
     {"name": "buttons", "kicker": "Buttons", "title": "Touch, keys and GPIO",
      "section": "input", "state": _state_buttons,
      "fields": ["input.touch", "input.keyboard", "input.mouse",
+                "input.mouse_left", "input.mouse_right",
                 "input.gpio_buttons", "input.wake_on_input"]},
 ]
 
@@ -1201,7 +1228,7 @@ def schema(config, extra_options: dict[str, Any] | None = None) -> dict[str, Any
             if dotted in CHOICES:
                 kind = "select"
             widget = DYNAMIC.get(dotted)
-            if widget in ("transition", "separator", "geo-detail", "rotate",
+            if widget in ("transition", "separator", "geo-detail", "rotate", "mouse-actions",
                           "sync-directions", "mail-security", "mail-after", "locales"):
                 kind = "select"
             elif widget in ("transitions", "fits", "caption-fields"):

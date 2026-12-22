@@ -228,8 +228,10 @@ Keyboard, touchscreen, mouse and GPIO buttons.
 | key | type | default | |
 |---|---|---|---|
 | `keyboard` | boolean | `True` | A keyboard plugged into the Pi, read straight from evdev. *(takes effect on restart)* |
-| `touch` | boolean | `True` | A touchscreen: tap right half for next, left for previous. *(takes effect on restart)* |
-| `mouse` | boolean | `False` | Off by default; a stray mouse should not skip pictures. *(takes effect on restart)* |
+| `touch` | boolean | `True` | A touchscreen: swipe left for the next picture, right for the previous one. A tap shows the caption, a tap near the top pauses or resumes, and a swipe down turns the screen off. *(takes effect on restart)* |
+| `mouse` | boolean | `False` | A mouse plugged into the Pi. There is no pointer on the screen: each button does one thing, wherever the mouse is. Off by default; a stray mouse should not skip pictures. *(takes effect on restart)* |
+| `mouse_left` | string | `'next'` | What a click with the left button does, while the mouse is switched on. *(takes effect on restart)* |
+| `mouse_right` | string | `'previous'` | What a click with the right button does, while the mouse is switched on. *(takes effect on restart)* |
 | `gpio_buttons` | mapping | `{}` | BCM pin numbers, e.g. `{"next": 17, "pause": 27}`. *(takes effect on restart)* |
 | `gpio_pull_up` | boolean | `True` | Buttons wired to ground, which is the usual way. *(takes effect on restart)* *(advanced)* |
 | `wake_on_input` | boolean | `True` | Any button press turns the screen back on. *(takes effect on restart)* |

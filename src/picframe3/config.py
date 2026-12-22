@@ -361,6 +361,10 @@ class InputConfig:
     keyboard: bool = True
     touch: bool = True
     mouse: bool = False
+    #: What a click does.  There is no pointer on the screen, so a button means
+    #: the same wherever the mouse happens to be.  "none" ignores the button.
+    mouse_left: str = "next"
+    mouse_right: str = "previous"
     gpio_buttons: dict = field(default_factory=dict)   # {"next": 17, "pause": 27}
     gpio_pull_up: bool = True
     wake_on_input: bool = True

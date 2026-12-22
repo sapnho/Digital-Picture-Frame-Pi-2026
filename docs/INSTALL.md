@@ -293,7 +293,10 @@ Open **`http://frame.local:9000/`** on your phone:
   button to write it to the config file
 
 At the frame, a keyboard works (→ next, ← previous, `p` pause, `i` info,
-`o` screen off, `c` clock) and a touchscreen understands swipes and taps.
+`o` screen off, `c` clock) and a touchscreen understands swipes and taps. A
+mouse works too once it is switched on under **Settings → Buttons**, where you
+also choose what the left and the right button do. There is no pointer on the
+screen, so it does not matter where the mouse is.
 
 ---
 

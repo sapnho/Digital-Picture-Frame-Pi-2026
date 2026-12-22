@@ -13,6 +13,7 @@ import pytest
 
 from picframe3 import uischema
 from picframe3.config import Config
+from picframe3.events import Action
 
 
 @pytest.fixture
@@ -256,3 +257,20 @@ def test_a_summary_says_what_the_frame_is_actually_doing():
 
 def test_the_jobs_travel_with_the_schema_as_json(built):
     assert json.loads(json.dumps(built["jobs"])) == built["jobs"]
+
+
+@pytest.mark.parametrize("key", ["input.mouse_left", "input.mouse_right"])
+def test_every_mouse_button_choice_can_be_saved_and_has_a_name_on_the_page(key):
+    config = Config()
+    for name in uischema.CHOICES[key]:
+        config.set(key, name)
+        assert config.get(key) == name
+        assert name == "none" or Action(name)
+    with pytest.raises(ValueError):
+        config.set(key, "delete")
+
+    built = uischema.schema(config)
+    offered = [o["name"] for o in built["options"]["mouse-actions"]]
+    assert offered == uischema.CHOICES[key]
+    field = next(f for s in built["sections"] for f in s["fields"] if f["key"] == key)
+    assert field["kind"] == "select" and field["options"] == "mouse-actions"

@@ -477,8 +477,20 @@ http:
 # Keyboard, touchscreen, mouse and GPIO buttons.
 input:
   keyboard: true          # A keyboard plugged into the Pi, read straight from evdev. (restart)
-  touch: true             # A touchscreen: tap right half for next, left for previous. (restart)
-  mouse: false            # Off by default; a stray mouse should not skip pictures. (restart)
+  # A touchscreen: swipe left for the next picture, right for the previous
+  # one. A tap shows the caption, a tap near the top pauses or resumes, and
+  # a swipe down turns the screen off. (restart)
+  touch: true
+  # A mouse plugged into the Pi. There is no pointer on the screen: each
+  # button does one thing, wherever the mouse is. Off by default; a stray
+  # mouse should not skip pictures. (restart)
+  mouse: false
+  # What a click with the left button does, while the mouse is switched on.
+  # (restart)
+  mouse_left: next
+  # What a click with the right button does, while the mouse is switched on.
+  # (restart)
+  mouse_right: previous
   gpio_buttons: {}        # BCM pin numbers, e.g. {"next": 17, "pause": 27}. (restart)
   gpio_pull_up: true      # Buttons wired to ground, which is the usual way. (restart) (advanced)
   wake_on_input: true     # Any button press turns the screen back on. (restart)
