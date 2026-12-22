@@ -190,6 +190,40 @@ def clock(
     return Placement(body, x, y)
 
 
+def qr_code(
+    text: str,
+    screen: tuple[int, int],
+    *,
+    floor: int | None = None,
+    top: bool = False,
+    share: float = 0.18,
+) -> Placement:
+    """A QR code on a white card, at the right-hand edge.
+
+    ``share`` is how much of the screen's shorter side it takes.  ``floor`` is
+    the row it has to stay above -- the top of the caption band, whose dark
+    gradient over the code would cost it the contrast a camera needs.  ``top``
+    puts it in the upper corner instead, for a clock at the bottom right.
+    """
+    import segno  # only a frame that uses it needs it
+
+    w, h = screen
+    # Four modules of white all round are part of the code, not decoration.
+    rows = [list(row) for row in segno.make(text, micro=False, error="l")
+            .matrix_iter(scale=1, border=4)]
+    side = len(rows)
+    code = Image.new("L", (side, side), 255)
+    code.putdata([0 if dark else 255 for row in rows for dark in row])
+    # Whole pixels per module, or the edges blur.
+    scale = max(2, int(min(w, h) * share) // side)
+    code = code.resize((side * scale, side * scale), Image.NEAREST).convert("RGBA")
+
+    margin = int(min(w, h) * 0.03)
+    bottom = h if floor is None else max(0, min(h, floor))
+    y = margin if top else max(margin, bottom - margin - code.height)
+    return Placement(code, w - code.width - margin, y)
+
+
 def _offset(total: int, part: int, align: str) -> int:
     if align == "R":
         return total - part

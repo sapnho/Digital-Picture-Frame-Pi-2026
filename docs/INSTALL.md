@@ -298,6 +298,14 @@ mouse works too once it is switched on under **Settings → Buttons**, where you
 also choose what the left and the right button do. There is no pointer on the
 screen, so it does not matter where the mouse is.
 
+To let family and friends take a picture home, switch on **Settings →
+Captions → QR code to save the picture while paused**. Pause the frame, scan
+the code with the phone's camera, and press and hold the picture on the page
+that opens. The phone has to be on the same network as the frame; a guest
+Wi-Fi usually is not. The code also tells people the frame's address, and
+without a password under **Web interface** they can open the settings there.
+With a password, the phone asks for it before it shows the picture.
+
 ---
 
 ## Coming from the Bookworm/Wayland picframe guide

@@ -105,6 +105,7 @@ How a picture is composed on screen, and what is written over it.
 | `clock_offset_pct` | list of numbers | `[3.0, 3.0]` | How far in from the corner, as a percentage of the screen: across, then down. |
 | `clock_extra_file` | string | `'/dev/shm/picframe-clock.txt'` | If this file exists its contents are written under the time, much smaller — a weather line, a countdown, anything that writes to it. *(advanced)* |
 | `overlay_image` | string | `'/dev/shm/picframe-overlay.png'` | If this PNG exists it is drawn over the picture, under the caption. A hook for anything. *(advanced)* |
+| `pause_qr` | boolean | `False` | While the slideshow is paused, a QR code appears at the bottom right. A phone on the same network that scans it opens a page with the picture on it, to save the original file. The original carries everything the camera wrote into it, including where it was taken. The code also gives away the frame's address, and without a password under Web interface whoever scans it can open these settings too. With a password, the phone asks for it before it shows the picture. |
 | `no_files_img` | string | *(empty)* | Shown when there is nothing to show. Empty is the picture that ships with the frame; a path is your own; `none` draws a plain screen naming the folders it looked in. |
 
 ## `library`

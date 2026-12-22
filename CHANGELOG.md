@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.41.0 (2026-12-22)
+
+- A QR code while paused lets a phone save the picture on the frame ([#36](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/36))
+
 ## 3.40.0 (2026-12-22)
 
 - Choose what the left and right mouse buttons do ([#35](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/35))

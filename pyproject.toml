@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "picframe3"
-version = "3.40.0"
+version = "3.41.0"
 description = "A digital picture frame for current Raspberry Pi OS: OpenGL ES on DRM/KMS, no desktop required"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -58,7 +58,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-web   = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1"]
+# segno draws the QR code of a paused frame: pure Python, no dependencies.
+web   = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1", "segno>=1.6,<2"]
 mqtt  = ["aiomqtt>=2.0,<3"]
 input = ["evdev>=1.7,<3"]
 gpio  = ["gpiozero>=2.0,<3", "lgpio>=0.2,<1"]
@@ -73,7 +74,7 @@ video = ["PyGObject>=3.46,<4"]
 # --system-site-packages, and building PyGObject in a venv needs a toolchain
 # and several minutes on a Pi.
 all   = [
-  "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1",
+  "fastapi>=0.110,<1", "uvicorn[standard]>=0.29,<1", "segno>=1.6,<2",
   "aiomqtt>=2.0,<3", "evdev>=1.7,<3", "pillow-heif>=0.16,<2",
   "gpiozero>=2.0,<3", "lgpio>=0.2,<1",
 ]

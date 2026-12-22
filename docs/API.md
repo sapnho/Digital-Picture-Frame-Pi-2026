@@ -53,7 +53,8 @@ authentication as everything else — point any OpenAPI client at it.
 | GET | `/api/library/photos?q=&limit=&offset=&selected=1` | list, full-text search, or exactly what the slideshow is drawing from |
 | GET | `/api/library/photo/{id}` | one record |
 | GET | `/api/library/photo/{id}/thumb` | JPEG thumbnail, cacheable |
-| GET | `/api/library/photo/{id}/file` | the original file |
+| GET | `/api/library/photo/{id}/file` | the original file; `?download=1` sends it as a download under its own name |
+| GET | `/save/{id}`, `/save/{id}-{id}` | the page behind the QR code of a paused frame (`viewer.pause_qr`): one picture or a portrait pair, to save on a phone |
 | GET | `/api/duplicates?limit=` | the last duplicate check: `state` (`idle`, `running`, `done`, `failed`), progress, and the groups of identical files, the suggested copy to keep first in each |
 | POST | `/api/duplicates/scan` | start a check for identical files (only files that share their size are read); `started` is false if one is already running |
 | POST | `/api/duplicates/remove` | `{"groups": [{"keep": id, "remove": [id, ...]}]}` or `{"all": true}`: keep one copy, move the others to the deleted folder; refused with 403 when `http.allow_delete` is off |

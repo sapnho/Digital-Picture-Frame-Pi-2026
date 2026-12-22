@@ -751,6 +751,7 @@ def cmd_doctor(args) -> int:
     # -- optional services
     for module, label, extra in (
         ("fastapi", "web interface", "web"),
+        ("segno", "QR code while paused", "web"),
         ("aiomqtt", "MQTT / Home Assistant", "mqtt"),
         ("evdev", "keyboard & touch input", "input"),
         ("gpiozero", "GPIO buttons", "gpio"),

@@ -182,6 +182,12 @@ class ViewerConfig:
 
     overlay_image: str = "/dev/shm/picframe-overlay.png"
 
+    #: A QR code in the corner while the slideshow is paused; a phone on the
+    #: same network that scans it gets a page to save the picture from
+    #: (picframe3.phone, issue #36).  Off, because a frame can be started
+    #: paused and would then show the code all day.
+    pause_qr: bool = False
+
     #: Shown when there is nothing to show.  Empty is the picture that ships
     #: with the frame; a path is your own; "none" draws a plain screen with the
     #: folders it looked in.  picframe called this model.no_files_img.

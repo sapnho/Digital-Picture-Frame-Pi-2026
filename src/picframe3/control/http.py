@@ -29,6 +29,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+from .. import phone
 from .. import upload as upload_module
 from ..config import HttpConfig
 from ..events import Action, Command
@@ -916,14 +917,34 @@ class HttpServer:
                                              versioned=bool(v))
 
         @api.get("/api/library/photo/{file_id}/file", dependencies=guard)
-        async def original(file_id: int):
+        async def original(file_id: int, download: bool = Query(False)):
             record = await _in_thread(self.app.library.get, file_id)
             if record is None or not os.path.exists(record.path):
                 raise HTTPException(404, "not found")
             # No pixel budget here on purpose: this copies bytes off the disk
             # and never decodes them, so a 500-megapixel TIFF costs the frame
             # nothing but the read.
-            return FileResponse(record.path)
+            #
+            # A name makes it an attachment, which a phone saves; without one
+            # the browser shows it.
+            return FileResponse(record.path, filename=(
+                os.path.basename(record.path) if download else None))
+
+        # The page behind the QR code on a paused frame (viewer.pause_qr).  It
+        # shows nothing /api/library/photo does not, so it answers whether or
+        # not the code is switched on: one scanned a minute ago still works.
+        @api.get(phone.PAGE_PATH + "/{ids}", dependencies=guard,
+                 include_in_schema=False)
+        async def save_page(ids: str):
+            records = []
+            for file_id in phone.parse_ids(ids):
+                record = await _in_thread(self.app.library.get, file_id)
+                if record is not None and os.path.exists(record.path):
+                    records.append(record)
+            return Response(phone.page(records),
+                            status_code=200 if records else 404,
+                            media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
 
         # -- duplicates ------------------------------------------------
         # Identical files only, found in a thread of their own; the page asks

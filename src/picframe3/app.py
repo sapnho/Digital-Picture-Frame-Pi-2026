@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from . import __version__, screens, uischema, usb
+from . import __version__, phone, screens, uischema, usb
 from . import settings as settings_module
 from .config import Config, set_time_locale
 from .control.power import BacklightControl, PowerSchedule
@@ -20,6 +20,7 @@ from .gfx import Renderer, create_backend, transitions
 from .gfx import overlays as overlay_builders
 from .gfx.textstyle import TextStyle
 from .health import Health, serial_number
+from .install import install_hint
 from .library.ai_tags import AiTags
 from .library.db import Library, Record
 from .library.digest import file_digest
@@ -153,6 +154,12 @@ class PicFrame:
         self._usb_pending = False
         self._usb_checked_at = 0.0
         self._overlay_mtime: float | None = None
+        #: The row the caption band starts at, while there is one, and the QR
+        #: code that is up: what it says and where, or None.
+        self._info_top: int | None = None
+        self._qr_drawn: tuple | None = None
+        self._qr_layout: tuple | None = None
+        self._qr_check_at = 0.0
         self._location_pending: set[int] = set()
         #: The capture every waiting caller shares, so two open browser tabs
         #: asking for a screenshot at the same moment cost one read-back rather
@@ -819,6 +826,7 @@ class PicFrame:
 
     def _build_info_overlay(self, group: list[Record]) -> None:
         assert self.renderer is not None
+        self._info_top = None
         if not self.show_info or not self.config.viewer.show_text:
             self.renderer.set_overlay("info", None)
             return
@@ -847,6 +855,7 @@ class PicFrame:
             return
         self.renderer.set_overlay("info", placement.image, x=placement.x, y=placement.y,
                                   alpha=0.0, z=10)
+        self._info_top = placement.y
 
     def _peek_seconds(self, payload: dict[str, Any] | None = None) -> float:
         """How long a caption asked for by hand stays up.
@@ -944,6 +953,7 @@ class PicFrame:
             self._dirty = True
 
         self._tick_user_overlay()
+        self._tick_pause_qr(now)
 
     def _clock_extra(self) -> str:
         """A second line under the time, taken from a file anything can write."""
@@ -957,6 +967,46 @@ class PicFrame:
             except OSError:
                 continue
         return ""
+
+    def _tick_pause_qr(self, now: float) -> None:
+        """The QR code that hands the picture to a phone, while paused."""
+        viewer = self.config.viewer
+        ids = tuple(r.id for r in self.current[:2] if r.id is not None)
+        if not (viewer.pause_qr and self.paused and ids):
+            self._show_pause_qr(None)
+            self._qr_layout = None
+            return
+        at_top = (viewer.show_clock and overlay_builders.normalise_position(
+            viewer.clock_position) == "BR")
+        layout = (ids, self.screen_size, self._info_top, at_top)
+        if layout == self._qr_layout and now < self._qr_check_at:
+            return
+        # Asked again every few seconds even when nothing has moved: a frame
+        # paused for an evening can lose its Wi-Fi or be given a new address,
+        # and the code on the screen would then lead nowhere.
+        self._qr_layout = layout
+        self._qr_check_at = now + 5.0
+        url = phone.page_url(self.config.http, ids)
+        self._show_pause_qr((url, *layout[1:]) if url else None)
+
+    def _show_pause_qr(self, wanted: tuple | None) -> None:
+        if wanted == self._qr_drawn:
+            return
+        self._qr_drawn = wanted
+        self._dirty = True
+        if wanted is None:
+            self.renderer.set_overlay("pause_qr", None)
+            return
+        url, size, floor, at_top = wanted
+        try:
+            placement = overlay_builders.qr_code(url, size, floor=floor, top=at_top)
+        except ImportError:
+            self.renderer.set_overlay("pause_qr", None)
+            _log.warning("the QR code while paused needs segno (%s)",
+                         install_hint("web"))
+            return
+        self.renderer.set_overlay("pause_qr", placement.image, x=placement.x,
+                                  y=placement.y, alpha=1.0, z=30)
 
     def _tick_user_overlay(self) -> None:
         """Watch a PNG on disk so other software can draw on the frame."""
