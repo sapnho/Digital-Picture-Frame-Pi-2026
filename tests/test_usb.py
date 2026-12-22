@@ -1,7 +1,9 @@
 """A USB stick, played while it is plugged in (library.usb_stick, issue #4)."""
 
 import asyncio
+import fnmatch
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -266,7 +268,9 @@ def test_the_rule_mounts_exfat_and_fat32_at_media_usb_for_the_frames_user():
     assert len(rule) == 1
     line = rule[0]
     assert 'ACTION=="add"' in line and 'SUBSYSTEM=="block"' in line
-    assert 'ENV{ID_BUS}=="usb"' in line and 'ENV{ID_FS_TYPE}=="exfat|vfat"' in line
+    assert 'SUBSYSTEMS=="usb"' in line and 'ENV{ID_FS_TYPE}=="exfat|vfat"' in line
+    # Not ID_BUS: a stick with a SATA-type controller reports ID_BUS=ata (#4).
+    assert "ID_BUS" not in line
     # The kernel takes only numbers for a FAT mount's owner; --owner makes them.
     assert "--owner=frame " in line
     for option in ("nosuid", "nodev", "noexec", "--no-block", "--fsck=no", "--collect"):
@@ -300,7 +304,66 @@ def test_setup_installs_the_rule_and_mounts_a_stick_already_in(monkeypatch):
     assert wizard.USB_RULE in written
     assert ["udevadm", "control", "--reload"] in ran
     trigger = next(c for c in ran if "trigger" in c)
-    assert "--property-match=ID_BUS=usb" in trigger and "--action=add" in trigger
+    assert "--action=add" in trigger and "--subsystem-match=block" in trigger
+    assert "--property-match=ID_FS_TYPE=exfat" in trigger
+    assert "--property-match=ID_FS_TYPE=vfat" in trigger
+    assert not any("ID_BUS" in part for part in trigger)
+
+
+def _rule_fires(env: dict[str, str], parent_subsystems: list[str]) -> bool:
+    """Whether the rule's match keys hold for one block device, as udev reads them.
+
+    Only the keys the rule uses: ACTION, SUBSYSTEM, SUBSYSTEMS (any parent) and
+    ENV{...}, with == and !=, shell patterns and | alternatives.  An unset ENV
+    value counts as empty, as in udev.
+    """
+    text = (PACKAGING / RULE).read_text()
+    line = next(x for x in text.splitlines() if x.strip() and not x.startswith("#"))
+    keys = re.findall(r'(ACTION|SUBSYSTEMS|SUBSYSTEM|ENV\{(\w+)\})(==|!=)"([^"]*)"', line)
+    assert keys, line
+
+    def hit(value: str, pattern: str) -> bool:
+        return any(fnmatch.fnmatchcase(value, p) for p in pattern.split("|"))
+
+    for key, env_name, op, pattern in keys:
+        if key == "SUBSYSTEMS":
+            ok = any(hit(s, pattern) for s in parent_subsystems)
+        elif key == "SUBSYSTEM":
+            ok = hit("block", pattern)
+        elif key == "ACTION":
+            ok = hit("add", pattern)
+        else:
+            ok = hit(env.get(env_name, ""), pattern)
+        if (op == "==") != ok:
+            return False
+    return True
+
+
+USB_PARENTS = ["block", "scsi", "scsi", "scsi", "usb", "usb", "usb", "pci", "platform"]
+SD_PARENTS = ["block", "mmc", "mmc_host", "platform"]
+FS = {"ID_FS_USAGE": "filesystem"}
+
+
+def test_the_rule_mounts_a_stick_that_reports_itself_as_ata():
+    # Karin's stick in issue #4: a small USB stick, exFAT, no label, ID_BUS=ata.
+    karin = {**FS, "ID_BUS": "ata", "ID_FS_TYPE": "exfat", "ID_MODEL": "SU_BEMOMYRAB_R"}
+    assert _rule_fires(karin, USB_PARENTS)
+    plain = {**FS, "ID_BUS": "usb", "ID_FS_TYPE": "vfat", "ID_FS_LABEL": "CAMERA"}
+    assert _rule_fires(plain, USB_PARENTS)
+
+
+def test_the_rule_leaves_the_pis_own_disks_and_other_formats_alone():
+    # The SD card's boot partition is FAT32 but not on USB.
+    assert not _rule_fires({**FS, "ID_FS_TYPE": "vfat", "ID_FS_LABEL": "bootfs"}, SD_PARENTS)
+    # A Pi that boots from a USB disk: its boot partition is FAT32 on USB.
+    for label in ("bootfs", "boot"):
+        boot = {**FS, "ID_BUS": "ata", "ID_FS_TYPE": "vfat", "ID_FS_LABEL": label}
+        assert not _rule_fires(boot, USB_PARENTS)
+    # Its root partition, and sticks in formats the frame does not mount.
+    for fs in ("ext4", "ntfs"):
+        assert not _rule_fires({**FS, "ID_FS_TYPE": fs}, USB_PARENTS)
+    # The whole disk, with no file system of its own.
+    assert not _rule_fires({"ID_PART_TABLE_TYPE": "dos"}, USB_PARENTS)
 
 
 # -- the setting ------------------------------------------------------------------

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.39.2 (2026-12-22)
+
+- A USB stick that reports itself as ATA is mounted too ([#4](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/4))
+
 ## 3.39.1 (2026-12-22)
 
 - After a library change the picture on screen is not shown a second time ([#34](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/34))

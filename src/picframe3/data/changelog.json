@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.39.2",
+   "date": "2026-12-22",
+   "items": [
+    {
+     "text": "A USB stick that reports itself as ATA is mounted too (#4)",
+     "issues": [
+      4
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.39.1",
    "date": "2026-12-22",
    "items": [

@@ -961,7 +961,9 @@ def install_usb_rule(user: str) -> bool:
     Installed whatever ``library.usb_stick`` says, so that switching the
     setting on later needs nothing but the settings page.  A stick already in
     is mounted at once rather than at the next plug-in: the trigger is
-    limited to USB block devices, so nothing else on the Pi sees an event.
+    limited to exFAT and FAT32 partitions, and the rule itself takes only
+    those below a USB device.  Not ``ID_BUS=usb``: a stick with a SATA-type
+    controller reports ``ID_BUS=ata`` (issue #4).
     """
     if not os.path.isdir("/etc/udev/rules.d"):
         return False
@@ -971,7 +973,7 @@ def install_usb_rule(user: str) -> bool:
         return False
     run_root(["udevadm", "control", "--reload"])
     run_root(["udevadm", "trigger", "--action=add", "--subsystem-match=block",
-              "--property-match=ID_BUS=usb"])
+              "--property-match=ID_FS_TYPE=exfat", "--property-match=ID_FS_TYPE=vfat"])
     say(f"   {GREEN}✓{RESET} a USB stick is mounted at /media/usb when plugged in")
     return True
 

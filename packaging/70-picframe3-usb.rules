@@ -5,6 +5,12 @@
 # /media/usb and, because the mount is tied to the stick, takes it away again
 # when the stick is pulled out.  --no-block keeps udev from waiting for it.
 #
+# "On a USB stick" means: somewhere below a USB device (SUBSYSTEMS=="usb").
+# Not ID_BUS=="usb": a stick or disk with a SATA-type controller inside answers
+# ata_id, gets ID_BUS=ata, and was never mounted (issue #4).  A Pi that boots
+# from USB has its own FAT32 boot partition on such a drive; Raspberry Pi OS
+# labels it "bootfs" (older images "boot"), and that one stays out.
+#
 # The files belong to the frame's user (setup fills in @USER@; --owner turns
 # it into the numeric uid= and gid= a FAT or exFAT mount needs), so removing a
 # picture works as on any other folder.
@@ -15,4 +21,4 @@
 # The frame plays the stick only with "Play pictures from a USB stick" on.
 # A line for /media/usb in /etc/fstab (the manual way) gets in the way of this
 # one; take it out.
-ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}=="exfat|vfat", RUN{program}+="/usr/bin/systemd-mount --no-block --collect --fsck=no --owner=@USER@ --options=umask=0022,nosuid,nodev,noexec,noatime $devnode /media/usb"
+ACTION=="add", SUBSYSTEM=="block", SUBSYSTEMS=="usb", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}=="exfat|vfat", ENV{ID_FS_LABEL}!="bootfs|boot", RUN{program}+="/usr/bin/systemd-mount --no-block --collect --fsck=no --owner=@USER@ --options=umask=0022,nosuid,nodev,noexec,noatime $devnode /media/usb"
