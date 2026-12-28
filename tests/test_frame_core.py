@@ -270,6 +270,62 @@ def test_a_picture_past_the_decode_limit_is_not_hidden(tmp_path):
     assert hidden == [], "an oversized picture was hidden and cannot come back"
 
 
+def test_a_picture_that_breaks_the_layout_is_skipped_not_fatal(tmp_path):
+    """The first picture after a start is loaded outside the render loop's
+    guard, so an exception here was a frame that would not start (issue #39).
+    """
+    frame = PicFrame(Config())
+
+    class _Record:
+        def __init__(self, number):
+            self.id = number
+            self.path = str(tmp_path / f"{number}.png")
+            (tmp_path / f"{number}.png").write_bytes(b"x")
+
+        def as_meta(self):
+            return self
+
+    class _Two:
+        def __init__(self):
+            self.left = [[_Record(1)], [_Record(2)]]
+
+        def next(self):
+            return self.left.pop(0)
+
+        def jump_to(self, number):
+            return [_Record(number)]
+
+        def refresh(self):
+            pass
+
+    class _Loader:
+        def prefetched_for(self, metas):
+            return False
+
+        def cancel_prefetch(self):
+            pass
+
+        async def load(self, metas):
+            if metas[0].id == 1:
+                raise ValueError("images do not match")
+            return "prepared"
+
+    hidden, shown = [], []
+    frame.playlist = _Two()
+    frame.loader = _Loader()
+    frame.library = type("L", (), {
+        "set_hidden": lambda self, i, v: hidden.append(i),
+        "forget": lambda self, paths: 0,
+    })()
+    frame.slideshow._show = lambda group, prepared, initial=False: shown.append(group[0].id)
+
+    asyncio.run(frame._advance(initial=True))
+    assert shown == [2]
+    asyncio.run(frame._jump({"id": 1}))
+    assert shown == [2]
+    assert hidden == [], "our own fault, so the picture has to come back by itself"
+
+
 # -- screenshots -----------------------------------------------------------
 
 def test_two_screenshot_requests_share_one_capture():

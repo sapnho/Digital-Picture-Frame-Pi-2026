@@ -153,6 +153,41 @@ def test_prepare_modes_produce_screen_sized_images(tmp_path):
         assert out.size == (1280, 720), fit
 
 
+@pytest.mark.parametrize("fit", ["cover", "contain", "blur", "mat", "auto"])
+def test_a_png_with_an_alpha_channel_is_laid_out_like_any_other(tmp_path, fit):
+    """The blurred background refused to mix RGBA with RGB (issue #39)."""
+    outs = []
+    for mode in ("RGB", "RGBA"):
+        path = tmp_path / f"{mode}.png"
+        _photo(900, 1200).convert(mode).save(path)
+        # The same seed for both, or the board's grain differs.
+        meta = PhotoMeta(path=str(path), width=900, height=1200)
+        opts = prepare.PrepareOptions(fit=fit, mat_style=mat.MatStyle(texture=False))
+        outs.append(prepare.prepare([meta], (1280, 720), opts))
+    assert outs[1].mode == "RGB"
+    assert ImageChops.difference(*outs).getbbox() is None
+
+
+def test_a_small_png_with_an_alpha_channel_falls_back_to_the_blur(tmp_path):
+    """Too small to fill the screen, so it is blurred whatever ``fit`` says."""
+    path = tmp_path / "small.png"
+    _photo(320, 180).convert("RGBA").save(path)
+    meta = PhotoMeta(path=str(path), width=320, height=180)
+    out = prepare.prepare([meta], (1920, 1080), prepare.PrepareOptions())
+    assert out.info["picframe3_fit"] == "blur"
+
+
+@pytest.mark.parametrize("fit", ["cover", "contain", "blur"])
+def test_the_background_shows_through_a_transparent_png(tmp_path, fit):
+    """Not the colour the file stores where nobody was meant to see it."""
+    path = tmp_path / "clear.png"
+    Image.new("RGBA", (900, 1200), (255, 0, 255, 0)).save(path)
+    meta = PhotoMeta(path=str(path), width=900, height=1200)
+    out = prepare.prepare([meta], (1280, 720),
+                          prepare.PrepareOptions(fit=fit, background=(10, 20, 30)))
+    assert out.getpixel((640, 360)) == (10, 20, 30)
+
+
 def test_kenburns_headroom_renders_larger_than_the_screen(tmp_path):
     path = tmp_path / "p.jpg"
     _photo(2000, 1400).save(path)

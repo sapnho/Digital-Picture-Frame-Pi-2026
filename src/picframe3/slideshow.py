@@ -149,6 +149,14 @@ class SlideshowController:
                     # back, and hiding it would not be.
                     _log.warning("%s (viewer.max_decode_megapixels)", too_big)
                     continue
+                except Exception:
+                    # A fault of ours rather than of the file, so the picture
+                    # is stepped over but not hidden: a fixed version has to
+                    # bring it back.  Let out of here, it would end the render
+                    # loop when it is the first picture after a start, and in
+                    # name order every restart begins with it again (#39).
+                    _log.exception("could not lay out %s; skipping it", group[0].path)
+                    continue
                 if prepared is not None:
                     self._show(group, prepared, initial=initial)
                     return
@@ -212,6 +220,9 @@ class SlideshowController:
                 # As in _advance_locked: a setting said no, so the picture
                 # stays in the library and comes back when the setting changes.
                 _log.warning("%s (viewer.max_decode_megapixels)", too_big)
+                return
+            except Exception:
+                _log.exception("could not lay out %s", group[0].path)
                 return
             if prepared is None:
                 _log.warning("cannot show %s", group[0].path)

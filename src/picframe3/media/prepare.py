@@ -173,6 +173,21 @@ def open_oriented(path: str, *, target: tuple[int, int] | None = None,
     return img
 
 
+def _flatten(img: Image.Image, background: tuple[int, int, int]) -> Image.Image:
+    """*img* without its transparency, the background showing through instead.
+
+    A plain ``convert("RGB")`` would drop the alpha channel and put on the wall
+    whatever colour the file happens to store under its see-through parts.
+    """
+    if img.mode == "RGB":
+        return img
+    if img.mode != "RGBA":
+        return img.convert("RGB")
+    canvas = Image.new("RGB", img.size, background)
+    canvas.paste(img, (0, 0), img)
+    return canvas
+
+
 def _fit_cover(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     return ImageOps.fit(img, size, method=Image.LANCZOS, centering=(0.5, 0.42))
 
@@ -350,6 +365,9 @@ def prepare(
             loaded.append(img)
     if not loaded:
         return None
+    # Once, here, so that none of the layouts below ever meets a fourth
+    # channel: the blurred one cannot mix RGBA with RGB at all (issue #39).
+    loaded = [_flatten(img, opts.background) for img in loaded]
 
     style = opts.mat_style
     fit = opts.fit
