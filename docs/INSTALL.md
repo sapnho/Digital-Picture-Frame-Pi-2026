@@ -306,6 +306,19 @@ Wi-Fi usually is not. The code also tells people the frame's address, and
 without a password under **Web interface** they can open the settings there.
 With a password, the phone asks for it before it shows the picture.
 
+To let them add pictures of their own, switch on **Settings → Guests → Let
+guests add photos** and print the card with the code from the same page. A
+guest scans it, chooses a photo, and sees it on the frame a moment later. They
+can also pause the slideshow to look at it; that pause ends by itself after ten
+minutes, and you can take the buttons away with **Guests may control the
+slideshow**. Guests cannot look through your pictures there.
+
+The page for guests, `http://frame.local:9000/add`, never asks for a password.
+Without one under **Web interface**, though, a guest who shortens the address
+gets to the settings. The code on the card holds the frame's address in
+numbers: if your router gives the frame a new one, print the card again, or
+have the router always give it the same.
+
 ---
 
 ## Coming from the Bookworm/Wayland picframe guide

@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.42.0",
+   "date": "2026-12-28",
+   "items": [
+    {
+     "text": "Guests can add a photo from their phone and see it on the frame right away (#38)",
+     "issues": [
+      38
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.41.1",
    "date": "2026-12-28",
    "items": [

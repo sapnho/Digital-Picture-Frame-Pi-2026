@@ -392,6 +392,21 @@ upload:
   # disk would be left with less than a quarter of a gigabyte. (advanced)
   max_file_mb: 500
 
+# A page for the people standing in front of the frame: they scan a code
+# with their phone, choose a photograph, and see it on the frame. They
+# cannot look through your pictures or change settings there, and it asks
+# for no password. Off until you switch it on.
+guest:
+  # Let guests add photographs at http://<this frame>:9000/add. That page
+  # never asks for a password, so anybody on your network can add pictures
+  # there and put them on the screen straight away. The pictures go into the
+  # folder chosen under Upload, with the same size limit; uploads from this
+  # page itself do not have to be on.
+  enabled: false
+  # Show Previous, Pause and Next to guests, so that they can stop on their
+  # photograph. A guest’s pause ends by itself after ten minutes.
+  allow_controls: true
+
 # Turning GPS coordinates into place names for captions.
 geo:
   enabled: false          # Reverse-geocode GPS coordinates into place names.

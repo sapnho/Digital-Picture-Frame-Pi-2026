@@ -8,6 +8,10 @@ A page rather than the bare file, because a photograph alone in a browser does
 not say how to keep it, because a phone that cannot draw HEIC needs a button
 instead, and because two portraits side by side fit on one page and so need
 only one code.
+
+And the other way round (issue #38): the code to print and put beside the
+frame, which opens the page where a guest adds a photograph.  That page is in
+:mod:`picframe3.control.guest`; the code, its address and the card are here.
 """
 
 from __future__ import annotations
@@ -23,6 +27,9 @@ from typing import Any
 #: Where the page lives.  Short on purpose: every character makes the code
 #: denser, and a dense code is harder to scan from across the room.
 PAGE_PATH = "/save"
+
+#: Where guests add a photograph.
+GUEST_PATH = "/add"
 
 #: One picture, or the two of a portrait pair: ``12`` or ``12-34``.
 _IDS = re.compile(r"[0-9]{1,12}(?:-[0-9]{1,12})?")
@@ -131,3 +138,94 @@ def page(records: Sequence[Any]) -> str:
             '<meta name="robots" content="noindex">'
             f"<title>{title}</title><style>{_STYLE}</style></head>"
             f"<body><main>{body}</main></body></html>")
+
+
+# -- the code beside the frame --------------------------------------------------
+
+def guest_info(config: Any) -> dict[str, Any]:
+    """The guests' page as its owner sees it: where it is, and its code.
+
+    The code holds the address in numbers, like the one on a paused frame,
+    because not every phone finds ``frame.local``.  A printed card outlives an
+    address, though, so the name goes underneath it to be typed.
+    """
+    http = config.http
+    address = lan_address(http.host) if http.enabled else ""
+    url = f"http://{address}:{http.port}{GUEST_PATH}" if address else ""
+    name = socket.gethostname().split(".")[0].lower()
+    listens_everywhere = str(http.host or "").strip() in ("", "0.0.0.0", "::")
+    typed = (f"http://{name}.local:{http.port}{GUEST_PATH}"
+             if url and name and name != "localhost" and listens_everywhere else "")
+    return {"enabled": bool(config.guest.enabled), "url": url, "name_url": typed,
+            "qr": qr_svg(url) if url else "",
+            "password": bool(http.auth_user)}
+
+
+def qr_svg(text: str) -> str:
+    """The code as an SVG to put into a page, or "" without segno."""
+    try:
+        import segno
+    except ImportError:
+        return ""
+    # Medium correction rather than low: a printed card gets a fingerprint or
+    # a crease, which a code on a screen does not.
+    return segno.make(text, micro=False, error="m").svg_inline(
+        scale=8, border=4, dark="#000", light="#fff", omitsize=True)
+
+
+_CARD_STYLE = """
+@page { margin: 15mm; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 16px; background: #eceef6; color: #1d2433;
+  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-align: center; }
+.card { width: 100mm; max-width: 100%; margin: 0 auto; padding: 9mm 8mm 8mm;
+  background: #fff; border: 1px solid #ccd2e3; border-radius: 6mm; }
+h1 { margin: 0 0 1mm; font-size: 25px; line-height: 1.2; }
+.card svg { display: block; width: 68mm; max-width: 100%; margin: 0 auto; }
+.card p { margin: 0 0 4mm; }
+.small { font-size: 13px; color: #667089; }
+.card .small { margin: 0; overflow-wrap: anywhere; }
+button { margin: 0 0 24px; padding: 12px 26px; border: 0; border-radius: 999px;
+  background: #4f46e5; color: #fff; font: inherit; font-weight: 600; }
+.note { max-width: 30em; margin: 24px auto 0; }
+@media print {
+  body { padding: 0; background: none; }
+  button, .note { display: none; }
+}
+"""
+
+
+def _html(title: str, style: str, body: str) -> str:
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<meta name="robots" content="noindex">'
+            f"<title>{title}</title><style>{style}</style></head>"
+            f"<body>{body}</body></html>")
+
+
+def guest_card(config: Any) -> str:
+    """A card to print and put beside the frame."""
+    info = guest_info(config)
+    if not info["qr"]:
+        return _html("Card for guests", _CARD_STYLE,
+                     "<p>There is no code to print: the frame has no address on "
+                     "the network that a phone could reach.</p>")
+    typed = html.escape(info["name_url"] or info["url"])
+    return _html(
+        "Card for guests", _CARD_STYLE,
+        '<button type="button" onclick="print()">Print</button>'
+        '<div class="card"><h1>Add your photo</h1>'
+        "<p>and see it on this frame</p>"
+        f'{info["qr"]}'
+        "<p>Scan the code with your phone\u2019s camera and choose a photo.</p>"
+        f'<p class="small">Your phone has to be on our Wi-Fi.<br>Or type: {typed}</p></div>'
+        '<p class="note small">The code stops working if your router gives the frame '
+        "a new address. Print the card again then, or let the router always give "
+        "the frame the same address.</p>")
+
+
+def guest_page_off() -> str:
+    """What a guest reads while the page is switched off."""
+    return _html("Add your photo", _STYLE,
+                 "<main><p>Adding photos is switched off on this frame.</p></main>")

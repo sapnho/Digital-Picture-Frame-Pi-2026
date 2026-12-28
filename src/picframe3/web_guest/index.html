@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f4f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1018" media="(prefers-color-scheme: dark)">
+<title>Add your photo</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/add/guest.css">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="guest">
+<main>
+  <h1>Add your photo</h1>
+  <p id="lead">Choose a photo from your phone. It goes up on the frame right away.</p>
+
+  <button id="pick" class="btn btn-primary big" type="button">Add photos</button>
+  <input id="files" type="file" multiple hidden>
+  <p id="note" class="muted"></p>
+
+  <p id="said" role="status" hidden></p>
+
+  <section id="controls" aria-label="Slideshow" hidden>
+    <div class="three">
+      <button class="btn" type="button" data-press="previous">Previous</button>
+      <button id="pause" class="btn" type="button" data-press="pause">Pause</button>
+      <button class="btn" type="button" data-press="next">Next</button>
+    </div>
+    <p id="paused" class="muted" hidden></p>
+  </section>
+
+  <ul id="photos" aria-label="Your photos"></ul>
+</main>
+<noscript><p>This page needs JavaScript.</p></noscript>
+<script src="/add/guest.js"></script>
+</body>
+</html>

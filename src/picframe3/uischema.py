@@ -41,6 +41,10 @@ SECTION_PROSE = {
               "the Library tab in a browser and they end up on the frame. You "
               "find them again in the Library, under the folder named below "
               "(Upload), and can filter by it there. Off until you switch it on.",
+    "guest": "A page for the people standing in front of the frame: they scan a code "
+             "with their phone, choose a photograph, and see it on the frame. "
+             "They cannot look through your pictures or change settings there, and it "
+             "asks for no password. Off until you switch it on.",
     "geo": "Turning GPS coordinates into place names for captions.",
     "mqtt": "The broker, and the Home Assistant device it announces.",
     "http": "The web interface and REST API.",
@@ -72,6 +76,7 @@ SECTION_LABELS = {
     "sync": "Syncthing",
     "mail": "Photographs by mail",
     "upload": "Upload from the browser",
+    "guest": "Photos from guests",
     "geo": "Place names",
     "mqtt": "MQTT and Home Assistant",
     "http": "Web interface",
@@ -221,6 +226,8 @@ NOTES = {
     "http.enabled": "This web interface and the REST API.",
     "http.host": "`0.0.0.0` listens on every network; `127.0.0.1` only on the frame itself.",
     "http.port": "The port this page is served on.",
+    "guest.enabled": "Let guests add photographs at `http://<this frame>:9000/add`. That page never asks for a password, so anybody on your network can add pictures there and put them on the screen straight away. The pictures go into the folder chosen under Upload, with the same size limit; uploads from this page itself do not have to be on.",
+    "guest.allow_controls": "Show Previous, Pause and Next to guests, so that they can stop on their photograph. A guest\u2019s pause ends by itself after ten minutes.",
     "http.auth_user": "Set this and the password to require a login.",
     "http.auth_password": "Only used when a user name is set.",
     "http.allow_delete": "Let the Remove button — and Home Assistant's *Remove current picture* — move pictures out of the library. Off refuses both, and a picture can then only be removed at the frame itself, with a button or a key. Nothing is ever unlinked either way: “remove” means moved to the deleted folder, and the Removed tab can put it back.",
@@ -367,6 +374,8 @@ LABELS = {
     "upload.enabled": "Allow uploads from the web page",
     "upload.save_to": "Save the pictures in",
     "upload.max_file_mb": "Largest file (MB)",
+    "guest.enabled": "Let guests add photos",
+    "guest.allow_controls": "Guests may control the slideshow",
     "detail": "How much of the address",
     "suppress": "Never show these names",
     "dim_schedule": "Dimming schedule",
@@ -553,7 +562,7 @@ def redact(data: dict) -> dict:
 #: the config file and takes effect when the frame restarts, and the page says
 #: so rather than leaving the owner to wonder why nothing happened.
 LIVE_SECTIONS = {"viewer", "slideshow", "geo", "power", "motion", "health", "network",
-                 "sync", "mail", "upload", "updates", "mcp"}
+                 "sync", "mail", "upload", "guest", "updates", "mcp"}
 LIVE_KEYS = {
     "display.brightness", "display.background",
     "library.subfolder", "logging.level",
@@ -1006,6 +1015,17 @@ def _state_upload(c) -> str:
     return "On \u00b7 " + " \u00b7 ".join(bits)
 
 
+def _state_guest(c) -> str:
+    """Whether guests have a page, what they can do, and what they can reach."""
+    if not c.guest.enabled:
+        return "Off \u2014 guests cannot add photos"
+    bits = ["guests can add photos" + (" and pause the slideshow"
+                                       if c.guest.allow_controls else "")]
+    if not (c.http.auth_user or ""):
+        bits.append("no password on the web interface, so they can open the settings too")
+    return "On \u00b7 " + " \u00b7 ".join(bits)
+
+
 def _state_video(c) -> str:
     s = c.slideshow
     if not c.library.include_videos:
@@ -1149,6 +1169,9 @@ JOBS = [
     {"name": "upload", "kicker": "Upload", "title": "Pictures put on the frame from this page",
      "section": "upload", "state": _state_upload,
      "fields": ["upload.enabled", "upload.save_to", "upload.max_file_mb"]},
+    {"name": "guest", "kicker": "Guests", "title": "Photos that visitors add with their phone",
+     "section": "guest", "state": _state_guest,
+     "fields": ["guest.enabled", "guest.allow_controls"]},
     {"name": "video", "kicker": "Video", "title": "How a video clip plays",
      "section": "slideshow", "state": _state_video,
      "fields": ["slideshow.video_max_seconds", "slideshow.video_loop",

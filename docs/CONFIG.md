@@ -171,6 +171,15 @@ Pictures from this page — drop photographs or whole folders onto the Library t
 | `save_to` | string | `'Upload'` | The folder for the uploaded pictures, inside your first picture folder. A folder that is dropped on the page keeps its name as a subfolder here, up to four levels deep, and a name that is taken gets a number. Empty puts them straight into the picture folder. |
 | `max_file_mb` | integer | `500` | The largest single file the frame takes, in megabytes. A video from a phone is often a few hundred. The frame also refuses a file when the disk would be left with less than a quarter of a gigabyte. *(advanced)* |
 
+## `guest`
+
+A page for the people standing in front of the frame: they scan a code with their phone, choose a photograph, and see it on the frame. They cannot look through your pictures or change settings there, and it asks for no password. Off until you switch it on.
+
+| key | type | default | |
+|---|---|---|---|
+| `enabled` | boolean | `False` | Let guests add photographs at `http://<this frame>:9000/add`. That page never asks for a password, so anybody on your network can add pictures there and put them on the screen straight away. The pictures go into the folder chosen under Upload, with the same size limit; uploads from this page itself do not have to be on. |
+| `allow_controls` | boolean | `True` | Show Previous, Pause and Next to guests, so that they can stop on their photograph. A guest’s pause ends by itself after ten minutes. |
+
 ## `geo`
 
 Turning GPS coordinates into place names for captions.

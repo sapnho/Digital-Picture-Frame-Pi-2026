@@ -1368,6 +1368,7 @@ const ICONS = {
   net: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',
   updates: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/>',
   upload: '<path d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16"/>',
+  guest: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 15V8.5m0 0L9.5 11m2.5-2.5l2.5 2.5"/>',
   mcp: '<rect x="5" y="8" width="14" height="11"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16h6"/>',
 };
 const SEC_ICON = { display: "screen", slideshow: "pacing", viewer: "framing", library: "library",
@@ -1615,7 +1616,7 @@ function renderMain() {
         `The rest of “${escapeHtml(s.label)}” is under ` +
         `${escapeHtml(jobByName[OWNER[job.section]].kicker)} →</button></p>` : "");
 
-  if (["sync", "mail", "motion"].includes(job.name)) {
+  if (["sync", "mail", "motion", "guest"].includes(job.name)) {
     $("#slot").replaceWith($("#sheet-extra"));
     openJob = job.name;
     drawSheetExtra(job);
@@ -1985,6 +1986,14 @@ function drawSheetExtra(job) {
     drawMotion();
     return;
   }
+  if (job && job.name === "guest") {
+    box.hidden = false;
+    box.innerHTML = `<div class="panel"><p class="muted">Asking the frame…</p></div>`;
+    refreshGuest();
+    // Switching it on below is a change the panel should follow.
+    syncTimer = setInterval(refreshGuest, 4000);
+    return;
+  }
   if (job && job.name === "mail") {
     box.hidden = false;
     box.innerHTML = `<div class="panel"><p class="muted">Asking the frame…</p></div>`;
@@ -2017,6 +2026,48 @@ async function refreshSync() {
       `<div class="panel"><p class="muted">The frame could not be asked about ` +
       `Syncthing just now.</p></div>`;
   }
+}
+
+/* ---- Photos from guests ----------------------------------------------------
+   The code guests scan, and the card to print with it on.  The frame draws
+   both (picframe3/phone.py). */
+async function refreshGuest() {
+  if (openJob !== "guest") return stopSyncPolling();
+  try {
+    drawGuest(await api("/api/guest"));
+  } catch (err) {
+    delete $("#sheet-extra").dataset.drawn;
+    $("#sheet-extra").innerHTML =
+      `<div class="panel"><p class="muted">The frame could not be asked about ` +
+      `the page for guests just now.</p></div>`;
+  }
+}
+
+function drawGuest(g) {
+  const box = $("#sheet-extra");
+  const rows = [];
+  if (!g.enabled) {
+    rows.push(`<p class="muted">Off. Tick “Let guests add photos” below, and the
+      code for your guests appears here.</p>`);
+  } else if (!g.url) {
+    rows.push(`<p class="sync-error">The frame has no address on the network that a
+      phone could reach, so there is no code to scan.</p>`);
+  } else {
+    if (g.qr) rows.push(`<div class="guest-qr">${g.qr}</div>`);
+    rows.push(`<p>Guests scan this code, choose a photo, and see it on the frame.
+      Their phone has to be on your Wi-Fi.</p>`);
+    rows.push(`<p class="muted"><a href="${escapeHtml(g.url)}" target="_blank"
+      rel="noopener">${escapeHtml(g.url)}</a></p>`);
+    if (g.qr) rows.push(`<p><a class="btn btn-primary" href="/api/guest/card"
+      target="_blank" rel="noopener">Print a card</a></p>`);
+    if (!g.password) rows.push(`<p class="muted">This page here has no password, so a guest
+      who shortens the address can open your settings. Set one under Web interface if
+      that matters to you. Guests can still add photos without it.</p>`);
+  }
+  const html = `<div class="panel">${rows.join("")}</div>`;
+  if (box.dataset.drawn === html) return;
+  box.innerHTML = html;
+  box.dataset.drawn = html;
 }
 
 /* ---- Photographs by mail ---------------------------------------------------

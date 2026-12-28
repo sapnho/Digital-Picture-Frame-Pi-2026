@@ -62,6 +62,22 @@ def picture_base(config: Any) -> str:
     return os.path.realpath(os.path.expanduser(str(folders[0])))
 
 
+def library_path(config: Any, path: str) -> str:
+    """``path`` as the library writes it down.
+
+    Files are saved under the first picture folder with its links resolved,
+    and the scanner lists them under the folder as it is in the settings.
+    With ``~/Pictures`` a link to a disk those are two names for one file, and
+    looking it up, or indexing it, under the wrong one makes it two pictures.
+    """
+    base = picture_base(config)
+    if not path.startswith(base.rstrip("/") + os.sep):
+        return path
+    root = os.path.abspath(os.path.expanduser(str(next(
+        f for f in config.library.picture_folders if str(f).strip()))))
+    return os.path.join(root, os.path.relpath(path, base))
+
+
 def _inside(base: str, path: str) -> bool:
     resolved = os.path.realpath(path)
     return resolved == base or resolved.startswith(base.rstrip("/") + os.sep)

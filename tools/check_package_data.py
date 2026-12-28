@@ -46,6 +46,9 @@ REQUIRED = (
     "web/favicon-512x512.png",
     "web/icon-maskable-512x512.png",  # Android, cropped to the launcher's shape
     "web/icon-maskable.svg",
+    "web_guest/index.html",           # where guests add a photograph
+    "web_guest/guest.js",
+    "web_guest/guest.css",
     "web/manifest.webmanifest",       # names the app and points at the icons
 )
 

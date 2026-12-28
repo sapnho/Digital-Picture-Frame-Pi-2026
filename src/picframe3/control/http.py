@@ -35,6 +35,7 @@ from ..config import HttpConfig
 from ..events import Action, Command
 from ..install import install_hint
 from ..library.db import folder_matches, like_escape
+from . import guest
 
 _log = logging.getLogger(__name__)
 
@@ -447,8 +448,9 @@ class HttpServer:
         api.add_middleware(_LocalNetworkGuard, max_body=MAX_BODY_BYTES,
                            allowed_hosts=self.allowed_hosts(),
                            allowed_origins=origins,
-                           path_limits={"/api/upload":
-                                        lambda: upload_module.limit_bytes(self.app.config)})
+                           path_limits=dict.fromkeys(
+                               ("/api/upload", guest.UPLOAD_PATH),
+                               lambda: upload_module.limit_bytes(self.app.config)))
 
         auth = self._auth_dependency()
         guard = [Depends(auth)] if auth else []
@@ -945,6 +947,21 @@ class HttpServer:
                             status_code=200 if records else 404,
                             media_type="text/html; charset=utf-8",
                             headers={"Cache-Control": "no-store"})
+
+        # -- the page for guests ---------------------------------------
+        # The page itself is in control/guest.py, and has no login.  These two
+        # are the owner's side of it: the address, and the card to print.
+        @api.get("/api/guest", dependencies=guard)
+        async def guest_info():
+            return phone.guest_info(self.app.config)
+
+        @api.get("/api/guest/card", dependencies=guard, include_in_schema=False)
+        async def guest_card():
+            return Response(phone.guest_card(self.app.config),
+                            media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
+
+        guest.add_routes(api, self)
 
         # -- duplicates ------------------------------------------------
         # Identical files only, found in a thread of their own; the page asks

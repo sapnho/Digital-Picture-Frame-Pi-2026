@@ -305,6 +305,21 @@ class UploadConfig:
 
 
 @dataclass
+class GuestConfig:
+    """The page where guests add a photograph and see it on the frame.
+
+    See :mod:`picframe3.control.guest`.  Off until somebody switches it on,
+    because it is the one page that never asks for a password.  It takes
+    pictures whether or not ``upload.enabled`` is on -- that is the switch for
+    the owner's page -- and shares the folder and the size limit with it.
+    """
+
+    enabled: bool = False
+    #: Previous, Pause and Next on that page.
+    allow_controls: bool = True
+
+
+@dataclass
 class GeoConfig:
     enabled: bool = False
     contact: str = ""                     # required by the Nominatim usage policy
@@ -538,6 +553,7 @@ class Config:
     sync: SyncConfig = field(default_factory=SyncConfig)
     mail: MailConfig = field(default_factory=MailConfig)
     upload: UploadConfig = field(default_factory=UploadConfig)
+    guest: GuestConfig = field(default_factory=GuestConfig)
     geo: GeoConfig = field(default_factory=GeoConfig)
     mqtt: MqttConfig = field(default_factory=MqttConfig)
     http: HttpConfig = field(default_factory=HttpConfig)

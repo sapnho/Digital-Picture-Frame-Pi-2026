@@ -65,8 +65,9 @@ SETTLE_SECONDS = 0.3
 #: login, the names it answers to, whether Remove works over the network).
 #: ``mail`` because pointing the mailbox at another server would hand that
 #: server the stored password, and widening the sender list decides who may
-#: put a picture on somebody's wall.
-LOCKED_SECTIONS = frozenset({"mcp", "http", "mail"})
+#: put a picture on somebody's wall.  ``guest`` because it opens a page that
+#: asks nobody for a password.
+LOCKED_SECTIONS = frozenset({"mcp", "http", "mail", "guest"})
 
 INSTRUCTIONS = (
     "picframe3 is a digital picture frame on a Raspberry Pi. Start with "

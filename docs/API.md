@@ -7,7 +7,7 @@ Every control surface produces the same command. The actions are:
 | action | payload | meaning |
 |---|---|---|
 | `next`, `previous` | — | move through the playlist |
-| `pause`, `resume`, `toggle_pause` | — | hold the current picture |
+| `pause`, `resume`, `toggle_pause` | — | hold the current picture. `pause` takes an optional `seconds`, after which the slideshow carries on by itself; a pause without it has no end, and is not given one by a later `pause` with it |
 | `jump` | `{"id": 42}` or `{"path": "/…/a.jpg"}` | show a specific picture |
 | `delete` | — | move the current picture to `library.deleted_folder` |
 | `display_on`, `display_off`, `display_toggle` | — | panel power (DRM DPMS) |
@@ -264,6 +264,23 @@ curl -XPOST http://frame.local:9000/api/command \
      -d '{"action":"set_config","key":"slideshow.transition","value":"zoom"}'
 curl -N http://frame.local:9000/api/events
 ```
+
+### The page for guests
+
+With `guest.enabled`, `/add` is a page where a guest adds a photograph and sees
+it on the frame. **These addresses never ask for the login**, so they do only
+this. They answer 404 while the setting is off.
+
+| method | path | |
+|---|---|---|
+| GET | `/add` | the page |
+| GET | `/add/status` | whether the slideshow is paused, `pause_left` in seconds (`null`: no end), whether the screen is on, whether guests may control it, the largest file, the endings taken |
+| PUT | `/add/photo?name=a.jpg` | one picture or video as the request body, into the same folder and under the same limit as `/api/upload`, but without that switch. Answers `{"status", "name", "ticket"}` |
+| POST | `/add/show/{ticket}` | put that picture on the frame now. Only what was added here since the frame started has a ticket; 409 with the reason when it cannot be shown |
+| POST | `/add/control/previous`, `/next`, `/pause`, `/resume` | 403 when `guest.allow_controls` is off. This pause lasts ten minutes |
+
+The owner's side is behind the login like everything else: `GET /api/guest` is
+the address and the QR code as SVG, `GET /api/guest/card` the card to print.
 
 ## MCP
 

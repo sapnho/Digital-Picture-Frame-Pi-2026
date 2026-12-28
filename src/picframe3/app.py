@@ -135,6 +135,10 @@ class PicFrame:
         #: countdown to carry on (started paused, or another picture went up
         #: while paused) and the picture gets a full interval.
         self._paused_remaining: float | None = None
+        #: When a pause ends by itself.  Only a pause that was given a length
+        #: has one -- a guest's (picframe3.control.guest); everybody else's
+        #: lasts until somebody resumes.
+        self._pause_until: float | None = None
         self.show_info = True
         self.display_on = True
         self._clock_minute: str | None = None
@@ -1069,6 +1073,7 @@ class PicFrame:
             if self.video is not None:
                 self.video.pause(self.paused)
             now = time.monotonic()
+            self._pause_until = self._pause_end(payload, was_paused, now)
             if self.paused and not was_paused:
                 self._paused_remaining = max(0.0, self._next_change_at - now)
             elif was_paused and not self.paused:
@@ -1151,6 +1156,39 @@ class PicFrame:
             self.quit_requested = True
             self._stop.set()
         self._publish()
+
+    def _pause_end(self, payload: dict, was_paused: bool, now: float) -> float | None:
+        """When the pause that has just been asked for ends, or ``None``.
+
+        ``{"seconds": 600}`` gives it a length.  Asking again starts that
+        length afresh, and a plain pause on top of it makes it a pause without
+        an end.  The other way round it is left alone: a guest who presses
+        Pause on a frame its owner has paused does not get to restart it.
+        """
+        if not self.paused:
+            return None
+        try:
+            seconds = float(payload.get("seconds") or 0)
+        except (TypeError, ValueError):
+            seconds = 0.0
+        if not 0 < seconds < float("inf"):
+            return None
+        if was_paused and self._pause_until is None:
+            return None
+        return now + seconds
+
+    @property
+    def pause_left(self) -> float | None:
+        """Seconds until the pause ends by itself; ``None`` if it does not."""
+        if self._pause_until is None:
+            return None
+        return max(0.0, self._pause_until - time.monotonic())
+
+    def _end_timed_pause(self, now: float) -> None:
+        if self._pause_until is not None and now >= self._pause_until:
+            self._pause_until = None
+            _log.info("the pause is over; carrying on")
+            self.bus.submit(Command(Action.RESUME, source="timer"))
 
     # ------------------------------------------------------------------
     # Which pictures are in the running
@@ -1950,6 +1988,7 @@ class PicFrame:
             await asyncio.sleep(1.0)
             now = time.monotonic()
 
+            self._end_timed_pause(now)
             self.apply_power_schedule()
             self._apply_motion()
             # Only while the screen is meant to be showing something.  On a

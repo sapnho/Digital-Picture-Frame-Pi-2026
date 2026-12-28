@@ -32,6 +32,7 @@ import contextlib
 import logging
 import os
 import shutil
+from collections.abc import AsyncIterator
 from typing import Any
 
 from . import intake
@@ -43,6 +44,9 @@ MB = 1024 * 1024
 
 #: What the disk must have left after the file is written.
 MIN_FREE_BYTES = 256 * MB
+
+#: How long a file may stop arriving before it is given up.
+STALL_SECONDS = 60.0
 
 #: How many uploaded files a running frame remembers by content.  The library
 #: only knows a file once the scanner has been to see it, which for a folder of
@@ -94,10 +98,12 @@ def status(config: Any) -> dict[str, Any]:
     }
 
 
-def _destination(config: Any, name: str, folder: str) -> tuple[str, str]:
+def _destination(config: Any, name: str, folder: str,
+                 guest: bool = False) -> tuple[str, str]:
     """(folder to write in, clean file name), or an :class:`UploadError`."""
     cfg = config.upload
-    if not cfg.enabled:
+    # The guests' page has a switch of its own, and its caller has looked at it.
+    if not (cfg.enabled or guest):
         raise UploadError(403, "Uploading from the web page is switched off. "
                                "Switch it on under Settings, Upload from the browser.")
     clean = intake.clean_name(name)
@@ -139,17 +145,43 @@ def _look(part: str, clean: str) -> None:
         raise UploadError(415, f"{clean} cannot be used: {reason or 'it is not a picture'}.")
 
 
+async def _chunks(request: Any, clean: str) -> AsyncIterator[bytes]:
+    """The body, piece by piece, for as long as pieces keep coming.
+
+    A phone that is carried out of the Wi-Fi says nothing, and the connection
+    then stays open for hours -- with one of the two upload places taken.
+    """
+    stream = request.stream().__aiter__()
+    while True:
+        try:
+            chunk = await asyncio.wait_for(anext(stream), STALL_SECONDS)
+        except StopAsyncIteration:
+            return
+        except TimeoutError:
+            raise UploadError(408, f"{clean} stopped arriving.") from None
+        yield chunk
+
+
 async def receive(frame: Any, request: Any, name: str, folder: str = "",
                   recent: dict[str, str] | None = None) -> dict[str, Any]:
+    """:func:`take`, for a page that only wants to know how it went."""
+    return (await take(frame, request, name, folder, recent))[0]
+
+
+async def take(frame: Any, request: Any, name: str, folder: str = "",
+               recent: dict[str, str] | None = None, *,
+               guest: bool = False) -> tuple[dict[str, Any], str]:
     """Take one file from ``request`` and put it on the frame.
 
     ``recent`` maps the SHA-256 of what this process has saved to where it
     went, so that the same picture twice in one drop is saved once, before the
-    scanner has found the first.  Returns what the page shows for it.  Raises
-    :class:`UploadError` for anything that is the sender's to put right.
+    scanner has found the first.  ``guest`` says it comes from the guests'
+    page, which has its own switch.  Returns what the page shows for it, and
+    where the picture is -- the one that was there already, for a duplicate.
+    Raises :class:`UploadError` for anything that is the sender's to put right.
     """
     config = frame.config
-    destination, clean = _destination(config, name, folder)
+    destination, clean = _destination(config, name, folder, guest)
     length = _length(request)
     limit = limit_bytes(config)
     if length <= 0:
@@ -163,7 +195,7 @@ async def receive(frame: Any, request: Any, name: str, folder: str = "",
 
     incoming = await loop.run_in_executor(None, intake.Incoming, destination, clean)
     try:
-        async for chunk in request.stream():
+        async for chunk in _chunks(request, clean):
             if incoming.size + len(chunk) > limit:
                 raise UploadError(413, f"{clean} is larger than the frame takes "
                                        f"({limit // MB} MB).")
@@ -182,7 +214,7 @@ async def receive(frame: Any, request: Any, name: str, folder: str = "",
         if known:
             incoming.abort()
             return {"status": "duplicate", "name": clean, "size": incoming.size,
-                    "same_as": os.path.relpath(known, base)}
+                    "same_as": os.path.relpath(known, base)}, known
         saved = await loop.run_in_executor(None, incoming.commit)
     except BaseException:
         incoming.abort()
@@ -198,4 +230,4 @@ async def receive(frame: Any, request: Any, name: str, folder: str = "",
             arrived([saved])
     shown = os.path.relpath(os.path.dirname(saved), base)
     return {"status": "saved", "name": os.path.basename(saved), "size": incoming.size,
-            "folder": "" if shown == "." else shown}
+            "folder": "" if shown == "." else shown}, saved
