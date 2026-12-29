@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.43.0 (2026-12-29)
+
+- A dark box behind the caption and the clock, for bright pictures ([#41](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/41))
+
 ## 3.42.0 (2026-12-28)
 
 - Guests can add a photo from their phone and see it on the frame right away ([#38](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/38))

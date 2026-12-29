@@ -153,7 +153,8 @@ NOTES = {
     "viewer.text_opacity": "0–1.",
     "viewer.text_margin_x": "Gap from the side of the screen to the caption.",
     "viewer.text_margin_y": "Gap above and below the caption inside its band.",
-    "viewer.text_scrim": "Darkening behind the caption so it stays legible over a bright picture. 0–1.",
+    "viewer.text_background": "What keeps the caption legible over a bright picture. **The lower edge of the picture gets darker** is the quieter one, but it is darkest at the very edge of the screen and weaker where the words are. **A dark box behind the words** covers less of the picture and is easier to read.",
+    "viewer.text_scrim": "How dark that is, 0–1. The box behind the clock uses it too. 0 leaves out both.",
     "viewer.date_format": "strftime: `%-d %B %Y` is \"7 September 2026\", `%d.%m.%Y` is \"07.09.2026\".",
     "viewer.locale": "Which language month and day names come out in: `de_DE.UTF-8`, `fr_FR.UTF-8`. Empty uses the system's own, which under systemd is usually English whatever the Pi is set to. A language has to be built on the Pi before it works, and only the one chosen here is built: the installer does it, or `picframe3 setup --yes` after choosing a new one here. `doctor` says whether it is. Only the dates change — the system, the installer and this page stay in English.",
     "viewer.show_clock": "A large clock over the picture.",
@@ -161,6 +162,7 @@ NOTES = {
     "viewer.clock_size": "Type size, in pixels at 1080p.",
     "viewer.clock_position": "Top or bottom, left, centre or right.",
     "viewer.clock_opacity": "0–1.",
+    "viewer.clock_background": "A dark box behind the time, for bright pictures. It is as dark as the one behind the caption (`viewer.text_scrim`).",
     "viewer.clock_offset_pct": "How far in from the corner, as a percentage of the screen: across, then down.",
     "viewer.clock_extra_file": "If this file exists its contents are written under the time, much smaller — a weather line, a countdown, anything that writes to it.",
     "viewer.overlay_image": "If this PNG exists it is drawn over the picture, under the caption. A hook for anything.",
@@ -331,6 +333,9 @@ LABELS = {
     "mat_style": "Mat styles",
     "mat_light": "Light on the mat",
     "show_text": "Caption elements",
+    "text_background": "Behind the caption",
+    "text_scrim": "Darkness behind the text",
+    "clock_background": "Behind the clock",
     "text_separator": "Between caption elements",
     "clock_offset_pct": "Clock offset from the corner (%)",
     "clock_extra_file": "Second clock line, read from",
@@ -648,6 +653,8 @@ CHOICES: dict[str, list[str]] = {
     "viewer.fit": ["auto", "cover", "contain", "blur", "mat"],
     "viewer.fit_close": ["cover", "blur", "contain"],
     "viewer.text_justify": ["L", "C", "R"],
+    "viewer.text_background": ["gradient", "box"],
+    "viewer.clock_background": ["none", "box"],
     "viewer.clock_position": ["TL", "TC", "TR", "BL", "BC", "BR"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "sync.folder_type": ["sendreceive", "receiveonly", "sendonly"],
@@ -670,6 +677,8 @@ DYNAMIC: dict[str, str] = {
     "slideshow.kenburns_style": "kenburns-styles",
     "viewer.show_text": "caption-fields",
     "viewer.text_separator": "separator",
+    "viewer.text_background": "text-backgrounds",
+    "viewer.clock_background": "clock-backgrounds",
     "geo.detail": "geo-detail",
     "geo.key_order": "address-keys",
     "library.subfolder": "folders",
@@ -752,7 +761,7 @@ def _type_of(annotation: Any) -> tuple[str, bool]:
 def _options() -> dict[str, list[dict[str, str]]]:
     """The option lists the dynamic controls need, built once."""
     from .gfx import transitions
-    from .gfx.overlays import CAPTION_FIELDS
+    from .gfx.overlays import CAPTION_FIELDS, CLOCK_BACKGROUNDS, TEXT_BACKGROUNDS
     from .library.playlist import ORDER_MODES
     from .media.geocode import DETAIL_LABELS, NOMINATIM_KEYS
     from .media.mat import LIGHT_LABELS, LIGHTS, STYLE_LABELS, STYLES
@@ -787,6 +796,8 @@ def _options() -> dict[str, list[dict[str, str]]]:
         "kenburns-styles": pairs([("zoom", "Slow zoom into the picture"),
                                   ("pan", "Pan across the whole picture, like the old picframe")]),
         "caption-fields": pairs(CAPTION_FIELDS),
+        "text-backgrounds": pairs(TEXT_BACKGROUNDS),
+        "clock-backgrounds": pairs(CLOCK_BACKGROUNDS),
         "geo-detail": pairs(DETAIL_LABELS.items()),
         "separator": pairs([("  ·  ", "Dot  ·"), (" – ", "Dash  –"),
                             (", ", "Comma  ,"), ("\n", "One per line")]),
@@ -1148,6 +1159,7 @@ JOBS = [
      "section": "viewer", "state": _state_captions,
      "fields": ["viewer.show_text", "viewer.text_size", "viewer.text_seconds",
                 "viewer.peek_seconds", "viewer.text_justify",
+                "viewer.text_background", "viewer.text_scrim",
                 "viewer.date_format", "viewer.locale", "viewer.pause_qr"]},
     {"name": "library", "kicker": "Library", "title": "Where the photographs come from",
      "section": "library", "state": _state_library,

@@ -207,8 +207,13 @@ viewer:
   text_opacity: 1.0       # 0–1. (advanced)
   text_margin_x: 64       # Gap from the side of the screen to the caption. (advanced)
   text_margin_y: 36       # Gap above and below the caption inside its band. (advanced)
-  # Darkening behind the caption so it stays legible over a bright picture.
-  # 0–1.
+  # What keeps the caption legible over a bright picture. **The lower edge
+  # of the picture gets darker** is the quieter one, but it is darkest at
+  # the very edge of the screen and weaker where the words are. **A dark box
+  # behind the words** covers less of the picture and is easier to read.
+  text_background: gradient
+  # How dark that is, 0–1. The box behind the clock uses it too. 0 leaves
+  # out both.
   text_scrim: 0.5
   text_separator: '  ·  ' # Written between the caption elements.
   # strftime: %-d %B %Y is "7 September 2026", %d.%m.%Y is "07.09.2026".
@@ -226,6 +231,9 @@ viewer:
   clock_size: 120         # Type size, in pixels at 1080p.
   clock_position: TR      # Top or bottom, left, centre or right.
   clock_opacity: 0.9      # 0–1.
+  # A dark box behind the time, for bright pictures. It is as dark as the
+  # one behind the caption (viewer.text_scrim).
+  clock_background: none
   # How far in from the corner, as a percentage of the screen: across, then
   # down.
   clock_offset_pct: [3.0, 3.0]

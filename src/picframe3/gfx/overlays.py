@@ -41,6 +41,19 @@ CAPTION_FIELDS: tuple[tuple[str, str], ...] = (
 CAPTION_FIELD_NAMES = tuple(name for name, _ in CAPTION_FIELDS)
 
 
+#: What can be behind the caption, with the wording the settings page uses.
+TEXT_BACKGROUNDS: tuple[tuple[str, str], ...] = (
+    ("gradient", "The lower edge of the picture gets darker"),
+    ("box", "A dark box behind the words"),
+)
+
+#: The same for the clock, which can sit in any corner: a darker edge is no
+#: use to it.
+CLOCK_BACKGROUNDS: tuple[tuple[str, str], ...] = (
+    ("none", "Nothing"),
+    ("box", "A dark box behind the time"),
+)
+
 #: Where the clock goes when the configured position makes no sense.
 DEFAULT_POSITION = "TR"
 
@@ -76,8 +89,13 @@ def info_bar(
     scrim_fraction: float = 0.26,
     scrim_opacity: float = 0.55,
     separator: str | None = None,
+    background: str = "gradient",
 ) -> Placement | None:
-    """Caption block anchored to the bottom of the screen, over a gradient.
+    """Caption block anchored to the bottom of the screen.
+
+    ``background`` is what sets it off from the picture: ``gradient`` darkens
+    the bottom of the screen, most at the very edge, ``box`` puts a dark box
+    just behind the words.  ``scrim_opacity`` is how dark either one is.
 
     ``lines`` is either a list of strings (one caption across the full width)
     or a list of *two* such lists, in which case each caption is centred under
@@ -104,7 +122,8 @@ def info_bar(
 
     band_h = min(h, max(b.height for b in rendered) + style.margin_y * 2)
     layer = Image.new("RGBA", (w, band_h), (0, 0, 0, 0))
-    if scrim_opacity > 0:
+    boxed = background == "box"
+    if scrim_opacity > 0 and not boxed:
         layer = Image.alpha_composite(
             layer,
             textstyle.scrim((w, band_h), height_fraction=1.0, opacity=scrim_opacity),
@@ -124,9 +143,37 @@ def info_bar(
                 x = w - body.width - style.margin_x
             else:
                 x = style.margin_x
-        layer.alpha_composite(body, (max(0, min(x, w - body.width)),
-                                     (band_h - body.height) // 2))
+        x, y = max(0, min(x, w - body.width)), (band_h - body.height) // 2
+        if boxed and scrim_opacity > 0:
+            _box_behind(layer, _caption_area(body, x, y, style), style.size, scrim_opacity)
+        layer.alpha_composite(body, (x, y))
     return Placement(layer, 0, h - band_h)
+
+
+def _caption_area(body: Image.Image, x: int, y: int,
+                  style: TextStyle) -> tuple[int, int, int, int]:
+    """Where the lines of a rendered caption are, without the room around them.
+
+    From the font's own measures rather than from the ink, so that the box is
+    the same height whether or not a caption happens to have a "g" in it.
+    """
+    pad = int(style.shadow_radius * 3) if style.shadow else 2
+    ascent, descent = style.font.getmetrics()
+    # The last line carries the line spacing below it.
+    below = int((ascent + descent) * (style.line_spacing - 1))
+    return (x + pad, y + pad, x + body.width - pad, y + body.height - pad - below)
+
+
+def _box_behind(layer: Image.Image, area: tuple[int, int, int, int],
+                size: int, opacity: float) -> None:
+    """Draw the dark box for the words in ``area``, kept inside ``layer``."""
+    dx, dy = max(4, round(size * 0.45)), max(2, round(size * 0.16))
+    left, top = max(0, area[0] - dx), max(0, area[1] - dy)
+    right, bottom = min(layer.width, area[2] + dx), min(layer.height, area[3] + dy)
+    if right > left and bottom > top:
+        layer.alpha_composite(
+            textstyle.box((right - left, bottom - top), opacity=opacity,
+                          radius=max(2, round(size * 0.22))), (left, top))
 
 
 def _as_columns(lines) -> list[list[str]]:
@@ -146,6 +193,8 @@ def clock(
     offset_pct: tuple[float, float] = (3.0, 3.0),
     now: float | None = None,
     extra_scale: float = 0.34,
+    background: str = "none",
+    background_opacity: float = 0.5,
 ) -> Placement | None:
     """Large time readout.  ``position`` is one of TL TC TR BL BC BR.
 
@@ -153,11 +202,58 @@ def clock(
     writes to the file — and it is set much smaller than the time.  Matching
     the clock's size, as picframe did, puts a sentence across the picture in
     120-point type.
+
+    ``background="box"`` puts the caption's dark box behind both lines.  The
+    time stays exactly where it is without one.
     """
     position = normalise_position(position)
     align = _align_for(position)
     text = datetime.fromtimestamp(now or time.time()).strftime(fmt)
     w, h = screen
+    body = _clock_face(text, extra, style, w, align, extra_scale)
+    if body is None:
+        return None
+
+    dx = int(w * offset_pct[0] / 100)
+    dy = int(h * offset_pct[1] / 100)
+    horiz, vert = position[1].upper(), position[0].upper()
+    if horiz == "L":
+        x = dx
+    elif horiz == "C":
+        x = (w - body.width) // 2
+    else:
+        x = w - body.width - dx
+    y = dy if vert == "T" else h - body.height - dy
+    if background != "box" or background_opacity <= 0:
+        return Placement(body, x, y)
+
+    # From the ink this time: a time is all tall digits, and the room a font
+    # keeps above and below them would make the box look lopsided.  The same
+    # face without its shadow is what says where the ink is.
+    bare = _clock_face(text, extra, replace(style, shadow_opacity=0.0, opacity=1.0),
+                       w, align, extra_scale)
+    ink = bare.getbbox() if bare is not None else None
+    if ink is None:
+        return Placement(body, x, y)
+    pad = max(6, round(style.size * 0.2))
+    left, top = max(0, x + ink[0] - pad), max(0, y + ink[1] - pad)
+    right, bottom = min(w, x + ink[2] + pad), min(h, y + ink[3] + pad)
+    # The layer has to hold the box and the shadow of the digits, whichever
+    # reaches further.
+    ox, oy = min(left, x), min(top, y)
+    layer = Image.new("RGBA", (max(right, x + body.width) - ox,
+                               max(bottom, y + body.height) - oy), (0, 0, 0, 0))
+    if right > left and bottom > top:
+        layer.alpha_composite(
+            textstyle.box((right - left, bottom - top), opacity=background_opacity,
+                          radius=max(2, round(style.size * 0.12))), (left - ox, top - oy))
+    layer.alpha_composite(body, (x - ox, y - oy))
+    return Placement(layer, ox, oy)
+
+
+def _clock_face(text: str, extra: str, style: TextStyle, w: int, align: str,
+                extra_scale: float) -> Image.Image | None:
+    """The time, with the small second line under it if there is one."""
     face = textstyle.render_text(text, style, max_width=w, align=align)
     if face is None:
         return None
@@ -176,18 +272,7 @@ def clock(
             body.alpha_composite(caption,
                                  (_offset(width, caption.width, align),
                                   face.height + gap))
-
-    dx = int(w * offset_pct[0] / 100)
-    dy = int(h * offset_pct[1] / 100)
-    horiz, vert = position[1].upper(), position[0].upper()
-    if horiz == "L":
-        x = dx
-    elif horiz == "C":
-        x = (w - body.width) // 2
-    else:
-        x = w - body.width - dx
-    y = dy if vert == "T" else h - body.height - dy
-    return Placement(body, x, y)
+    return body
 
 
 def qr_code(

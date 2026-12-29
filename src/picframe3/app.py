@@ -853,6 +853,7 @@ class PicFrame:
                              self.config.viewer.text_opacity),
             scrim_opacity=self.config.viewer.text_scrim,
             separator=self.config.viewer.text_separator,
+            background=self.config.viewer.text_background,
         )
         if placement is None:
             self.renderer.set_overlay("info", None)
@@ -946,6 +947,8 @@ class PicFrame:
                     extra=extra,
                     position=self.config.viewer.clock_position,
                     offset_pct=tuple(self.config.viewer.clock_offset_pct),
+                    background=self.config.viewer.clock_background,
+                    background_opacity=self.config.viewer.text_scrim,
                 )
                 if placement is not None:
                     renderer.set_overlay("clock", placement.image, x=placement.x,

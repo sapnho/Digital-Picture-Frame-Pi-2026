@@ -160,6 +160,11 @@ class ViewerConfig:
     text_opacity: float = 1.0
     text_margin_x: int = 64
     text_margin_y: int = 36
+    #: What makes the caption stand out from the picture: ``gradient`` (the
+    #: lower edge of the screen gets darker) or ``box`` (a dark box just
+    #: behind the words).
+    text_background: str = "gradient"
+    #: How dark either of them is, and the clock's box.
     text_scrim: float = 0.5
     #: Written between the caption elements.  " · " reads as one line of
     #: information; "\n" puts each element on its own line.
@@ -175,6 +180,8 @@ class ViewerConfig:
     clock_size: int = 120
     clock_position: str = "TR"            # TL TC TR BL BC BR
     clock_opacity: float = 0.9
+    #: ``none``, or ``box`` as behind the caption.
+    clock_background: str = "none"
     clock_offset_pct: list[float] = field(default_factory=lambda: [3.0, 3.0])
     #: If this file exists its contents are shown under the time -- the same
     #: hook picframe had at /dev/shm/clock.txt, for a weather line or similar.

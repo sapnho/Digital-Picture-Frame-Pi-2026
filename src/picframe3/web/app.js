@@ -1814,6 +1814,15 @@ function preview() {
     cap.style.transform = j === "C" ? "translateX(-50%)" : "none";
     cap.style.bottom = "4%";
   }
+  const dark = Math.max(0, Math.min(1, Number(g("viewer.text_scrim")) || 0));
+  const boxed = g("viewer.text_background") === "box";
+  const band = $("#capband");
+  band.hidden = !show || boxed || !dark;
+  cap.style.background = boxed && dark ? `rgba(0,0,0,${dark})` : "none";
+  if (!band.hidden) {
+    band.style.opacity = dark;
+    band.style.height = `calc(8% + ${cap.offsetHeight}px)`;   // the words in the middle of it
+  }
   const notes = {
     auto: `Automatic: ${real && cur.height > cur.width ? "this portrait picture" : "this picture"} on a 16:9 screen goes on a board if the shapes differ.`,
     mat: `The picture sits in a mat, ${px} px of board.`,

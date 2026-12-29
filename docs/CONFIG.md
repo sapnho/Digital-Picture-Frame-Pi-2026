@@ -93,7 +93,8 @@ How a picture is composed on screen, and what is written over it.
 | `text_opacity` | number | `1.0` | 0–1. *(advanced)* |
 | `text_margin_x` | integer | `64` | Gap from the side of the screen to the caption. *(advanced)* |
 | `text_margin_y` | integer | `36` | Gap above and below the caption inside its band. *(advanced)* |
-| `text_scrim` | number | `0.5` | Darkening behind the caption so it stays legible over a bright picture. 0–1. |
+| `text_background` | string | `'gradient'` | What keeps the caption legible over a bright picture. **The lower edge of the picture gets darker** is the quieter one, but it is darkest at the very edge of the screen and weaker where the words are. **A dark box behind the words** covers less of the picture and is easier to read. |
+| `text_scrim` | number | `0.5` | How dark that is, 0–1. The box behind the clock uses it too. 0 leaves out both. |
 | `text_separator` | string | `'  ·  '` | Written between the caption elements. |
 | `date_format` | string | `'%-d %B %Y'` | strftime: `%-d %B %Y` is "7 September 2026", `%d.%m.%Y` is "07.09.2026". |
 | `locale` | string | *(empty)* | Which language month and day names come out in: `de_DE.UTF-8`, `fr_FR.UTF-8`. Empty uses the system's own, which under systemd is usually English whatever the Pi is set to. A language has to be built on the Pi before it works, and only the one chosen here is built: the installer does it, or `picframe3 setup --yes` after choosing a new one here. `doctor` says whether it is. Only the dates change — the system, the installer and this page stay in English. |
@@ -102,6 +103,7 @@ How a picture is composed on screen, and what is written over it.
 | `clock_size` | integer | `120` | Type size, in pixels at 1080p. |
 | `clock_position` | string | `'TR'` | Top or bottom, left, centre or right. |
 | `clock_opacity` | number | `0.9` | 0–1. |
+| `clock_background` | string | `'none'` | A dark box behind the time, for bright pictures. It is as dark as the one behind the caption (`viewer.text_scrim`). |
 | `clock_offset_pct` | list of numbers | `[3.0, 3.0]` | How far in from the corner, as a percentage of the screen: across, then down. |
 | `clock_extra_file` | string | `'/dev/shm/picframe-clock.txt'` | If this file exists its contents are written under the time, much smaller — a weather line, a countdown, anything that writes to it. *(advanced)* |
 | `overlay_image` | string | `'/dev/shm/picframe-overlay.png'` | If this PNG exists it is drawn over the picture, under the caption. A hook for anything. *(advanced)* |

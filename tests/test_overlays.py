@@ -210,3 +210,106 @@ def test_a_malformed_clock_position_does_not_reach_the_draw_path():
     style = TextStyle(size=20)
     placed = overlays.clock((800, 480), style, position="top-right", now=0)
     assert placed is not None and 0 <= placed.x < 800 and 0 <= placed.y < 480
+
+
+# -- a box behind the words (issue #41) ------------------------------------
+
+def _alpha(placement):
+    import numpy as np
+    return np.asarray(placement.image)[..., 3]
+
+
+def test_the_gradient_is_what_a_caption_gets_by_default():
+    from picframe3.config import Config
+    assert Config().viewer.text_background == "gradient"
+    assert Config().viewer.clock_background == "none"
+    alpha = _alpha(overlays.info_bar(["Lunch"], SCREEN, STYLE, scrim_opacity=0.5))
+    assert alpha[-1, -1] > 120 and alpha[-1, 0] > 120        # across the whole edge
+
+
+def test_the_box_is_behind_the_words_and_nowhere_else():
+    import numpy as np
+    bare = _alpha(overlays.info_bar(["Lunch"], SCREEN, STYLE, scrim_opacity=0))
+    placed = overlays.info_bar(["Lunch"], SCREEN, STYLE, scrim_opacity=0.5, background="box")
+    alpha = _alpha(placed)
+    assert alpha.shape == bare.shape                         # the words have not moved
+    ys, xs = np.where(alpha > 100)
+    ink_y, ink_x = np.where(bare > 200)
+    assert xs.min() < ink_x.min() and xs.max() > ink_x.max()
+    assert ys.min() < ink_y.min() and ys.max() > ink_y.max()
+    assert xs.max() < SCREEN[0] / 3 and alpha[-1].max() == 0
+    # As dark as asked for, evenly, from the first letter to the last.
+    middle = alpha[(ys.min() + ys.max()) // 2]
+    assert middle[xs.min() + 1:xs.max()].min() >= 126
+
+
+def test_the_box_is_the_same_height_with_and_without_a_g():
+    import numpy as np
+
+    def height(word):
+        rows = np.where(_alpha(overlays.info_bar(
+            [word], SCREEN, STYLE, scrim_opacity=0.5, background="box")).max(axis=1) > 100)[0]
+        return rows.min(), rows.max()
+    assert height("Name") == height("gypsy")
+
+
+def test_each_caption_of_a_pair_has_its_own_box():
+    alpha = _alpha(overlays.info_bar([["Left"], ["Right"]], SCREEN, STYLE,
+                                     scrim_opacity=0.5, background="box"))
+    row = alpha[alpha.shape[0] // 2]
+    w = SCREEN[0]
+    assert row[w // 4] > 100 and row[3 * w // 4] > 100 and row[w // 2] == 0
+
+
+def test_a_box_that_reaches_the_edge_is_cut_there():
+    style = TextStyle(size=40, margin_x=0, margin_y=0)
+    for justify in "LCR":
+        style.justify = justify
+        p = overlays.info_bar(["A long caption " * 30], SCREEN, style, background="box")
+        assert p.image.size[0] == SCREEN[0]
+
+
+def test_no_darkness_means_no_box():
+    import numpy as np
+    plain = overlays.info_bar(["Lunch"], SCREEN, STYLE, scrim_opacity=0)
+    boxed = overlays.info_bar(["Lunch"], SCREEN, STYLE, scrim_opacity=0, background="box")
+    assert np.array_equal(np.asarray(plain.image), np.asarray(boxed.image))
+
+
+def test_the_clock_stays_where_it_is_when_it_gets_a_box():
+    import numpy as np
+    now = 1_700_000_000
+    for position in ("TL", "TC", "TR", "BL", "BC", "BR"):
+        for offset in ((3.0, 3.0), (0.0, 0.0)):
+            for extra in ("", "12 °C, light rain"):
+                kw = {"position": position, "offset_pct": offset, "extra": extra, "now": now}
+                plain = overlays.clock(SCREEN, TextStyle(size=80), **kw)
+                boxed = overlays.clock(SCREEN, TextStyle(size=80), background="box",
+                                       background_opacity=0.5, **kw)
+
+                def ink(p):
+                    # White digits, where the box and the shadow are black.
+                    a = np.asarray(p.image)
+                    ys, xs = np.where((a[..., 3] > 250) & (a[..., 0] > 250))
+                    return p.x + xs.min(), p.x + xs.max(), p.y + ys.min(), p.y + ys.max()
+                assert ink(plain) == ink(boxed), kw
+                a = _alpha(boxed)
+                left, right, top, bottom = ink(boxed)
+                mid = a[(top + bottom) // 2 - boxed.y]
+                assert mid[left - boxed.x:right - boxed.x].min() >= 126
+                if offset == (3.0, 3.0):
+                    assert boxed.x >= 0 and boxed.y >= 0
+                    assert boxed.x + boxed.image.width <= SCREEN[0]
+
+
+def test_the_settings_offer_what_the_frame_can_draw():
+    from picframe3 import uischema
+    from picframe3.config import Config
+    options = uischema._options()
+    assert ([o["name"] for o in options["text-backgrounds"]]
+            == uischema.CHOICES["viewer.text_background"])
+    assert ([o["name"] for o in options["clock-backgrounds"]]
+            == uischema.CHOICES["viewer.clock_background"])
+    config = Config()
+    config.set("viewer.text_background", "Box")
+    assert config.viewer.text_background == "box"

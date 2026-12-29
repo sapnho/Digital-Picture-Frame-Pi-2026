@@ -406,6 +406,20 @@ def _draw_lines(draw, lines, font, width, pad, line_h, ascent, justify, fill) ->
             x += draw.textlength(piece, font=piece_font)
 
 
+def box(size: tuple[int, int], *, opacity: float = 0.55, radius: int = 8) -> Image.Image:
+    """A dark box with soft corners, to go behind a few words."""
+    w, h = max(1, size[0]), max(1, size[1])
+    # Drawn four times as large and shrunk: Pillow's own corners are jagged,
+    # and a 4K panel at arm's length shows it.
+    big = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(big).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), radius * 4, fill=255)
+    level = max(0.0, min(1.0, opacity))
+    mask = big.resize((w, h), Image.LANCZOS).point(lambda v: int(v * level))
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    image.putalpha(mask)
+    return image
+
+
 def scrim(size: tuple[int, int], *, height_fraction: float = 0.28,
           opacity: float = 0.55, from_bottom: bool = True) -> Image.Image:
     """A soft gradient behind text so captions stay readable over bright skies."""
