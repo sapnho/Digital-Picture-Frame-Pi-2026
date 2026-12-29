@@ -632,6 +632,33 @@ replaced stay beside the new ones as `config.yaml.before-restore`.
 The frame can use one stick at a time. To play pictures from another stick,
 take the backup stick out first.
 
+### Without a stick, through Syncthing
+
+For a frame whose USB ports are hard to reach. If Syncthing keeps your picture
+folder in step in both directions, your pictures are on your computer already.
+What is missing is one small file with the settings and tags, and the frame can
+send that as well:
+
+1. Under **Settings → Backup → Through Syncthing**, choose one of the paired
+   computers and click **Send backups to it**. The choice is greyed out until
+   Syncthing is set up on the frame and a computer is paired with it.
+2. In Syncthing on that computer, accept the folder **Picture Frame backup**.
+
+One file a day arrives there, and the last seven are kept. It goes to that one
+computer only, because **it contains the frame's passwords**.
+
+This is weaker than a stick. Syncthing keeps both sides the same, so a picture
+deleted on the frame is deleted on the computer too. And pictures that Syncthing
+does not carry are not backed up: with **Which way photographs travel** set to
+receive only, that is everything that came by mail, from guests or from the
+page. The Backup page names what is missing.
+
+**On a new SD card**, install picframe3, pair it with the computer again, and
+share both folders with it in Syncthing there. Wait until the pictures are back
+on the frame. Then click **Settings → Backup → Restore from a file** and choose
+the newest `frame-….zip`. The page says how many of its pictures are already on
+the frame. The files in the `Settings` folder of a stick work here as well.
+
 ---
 
 ## Which Raspberry Pi

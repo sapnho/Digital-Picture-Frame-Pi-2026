@@ -708,6 +708,23 @@ def _write_settings(config: Config, mount: str, roots: list[dict[str, str]],
                     now: float | None) -> None:
     """The day's zip: built and checked on the card, then copied across."""
     stamp = time.time() if now is None else now
+    with pack(config, roots, entries, stamp) as path:
+        _Copier(backup_root(mount), guard=guard).copy(
+            path, os.path.join(backup_root(mount), SETTINGS_FOLDER, zip_name(stamp)))
+
+
+def zip_name(stamp: float) -> str:
+    return time.strftime("frame-%Y-%m-%d.zip", time.localtime(stamp))
+
+
+@contextlib.contextmanager
+def pack(config: Config, roots: list[dict[str, str]], entries: list[list[Any]],
+         stamp: float) -> Iterator[str]:
+    """The settings and what the frame has learned, as one checked zip.
+
+    Gone again when the ``with`` ends.  ``entries`` lists the pictures that are
+    stored beside it, and is empty for a zip that travels on its own.
+    """
     manifest = {
         "format": FORMAT, "version": __version__, "schema": SCHEMA_VERSION,
         "created": stamp, "host": socket.gethostname(),
@@ -738,9 +755,7 @@ def _write_settings(config: Config, mount: str, roots: list[dict[str, str]],
             broken = bundle.testzip()
         if broken:
             raise BackupError(f"The settings could not be packed ({broken}).")
-        day = time.strftime("%Y-%m-%d", time.localtime(stamp))
-        _Copier(backup_root(mount), guard=guard).copy(
-            path, os.path.join(backup_root(mount), SETTINGS_FOLDER, f"frame-{day}.zip"))
+        yield path
 
 
 def _drop_old(base: str) -> None:
@@ -928,8 +943,27 @@ def _bring_pictures(base: str, files: list[list[Any]], landed: list[str], result
                             "name but were different. They were left as they are.")
 
 
+def _keep_own_paths(data: dict, own: Config) -> list[str]:
+    """Folders in uploaded settings that this frame would not accept from its page.
+
+    A stick is plugged in by somebody standing at the frame.  A file can be sent
+    by anything on the network, so its folders go through the same check as one
+    typed into the settings page, and this frame's own value stays otherwise.
+    """
+    from .uischema import PATH_KEYS, check_path_setting
+
+    kept = []
+    config = Config.from_dict(data)
+    for key in sorted(PATH_KEYS):
+        section, _, name = key.partition(".")
+        if check_path_setting(key, getattr(getattr(config, section), name), own):
+            data.setdefault(section, {})[name] = getattr(getattr(own, section), name)
+            kept.append(key)
+    return kept
+
+
 def _stage(bundle: zipfile.ZipFile, moves: _Moves, target_config: str, pending: str,
-           yaml: Any) -> None:
+           yaml: Any, own: Config | None = None) -> None:
     shutil.rmtree(pending, ignore_errors=True)
     os.makedirs(pending, mode=0o700, exist_ok=True)
     names = set(bundle.namelist())
@@ -956,6 +990,11 @@ def _stage(bundle: zipfile.ZipFile, moves: _Moves, target_config: str, pending: 
                 raise KeyError("config.yaml")
             continue
         data = moves.tree(yaml.safe_load(bundle.read(prefix + "config.yaml")) or {})
+        if own is not None and (kept := _keep_own_paths(data, own)):
+            if prefix:
+                continue              # nothing of its own to fall back to
+            _log.warning("restore: %s from the file is not allowed here; this frame's "
+                         "own setting stays", ", ".join(kept))
         config = Config.from_dict(data)
         stage("config", prefix + "config.yaml", target,
               yaml.safe_dump(data, sort_keys=False, allow_unicode=True).encode("utf-8"))
@@ -974,6 +1013,98 @@ def _stage(bundle: zipfile.ZipFile, moves: _Moves, target_config: str, pending: 
             else:
                 stage("file", prefix + name, place)
     _write_text(os.path.join(pending, PENDING_PLAN), json.dumps(plan, indent=1))
+
+
+# -- a zip on its own, without a stick ------------------------------------
+
+def look_into(path: str) -> dict[str, Any]:
+    """What an uploaded zip holds, and how many of its pictures are here.
+
+    The pictures travel separately, by Syncthing or by hand.  Restoring before
+    they are back is allowed but not clever: the index forgets pictures it
+    cannot find, and their play history with them.  So the page shows both
+    numbers.
+    """
+    try:
+        manifest, _files = read_manifest(path)
+    except BackupError as exc:
+        if isinstance(exc.__cause__, (zipfile.BadZipFile, KeyError, ValueError)):
+            raise BackupError("This file is not a picframe3 backup, or it is damaged. "
+                              "The right one is called frame-, then a date, then .zip.") from exc
+        raise
+    if int(manifest.get("schema") or 0) > SCHEMA_VERSION:
+        raise BackupError("This backup was written by a newer picframe3. "
+                          "Update this frame first.")
+    moves = _Moves([(str(manifest.get("home") or ""), os.path.expanduser("~"))])
+    known = here = 0
+    beside = os.path.dirname(path)
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            if "config.yaml" not in bundle.namelist():
+                raise BackupError("This file is not a picframe3 backup.")
+            if sum(i.file_size for i in bundle.infolist()) > _free(beside) - SPARE:
+                raise BackupError("There is not enough room on the SD card for this backup.")
+            if bundle.testzip():
+                raise BackupError("This file is damaged. Try an older one.")
+            if "library.db3" in bundle.namelist():
+                with tempfile.TemporaryDirectory(prefix="look-", dir=beside) as work:
+                    copy = os.path.join(work, "library.db3")
+                    with bundle.open("library.db3") as src, open(copy, "wb") as dst:
+                        shutil.copyfileobj(src, dst, CHUNK)
+                    conn = sqlite3.connect(copy)
+                    try:
+                        for (where,) in conn.execute("SELECT path FROM files"):
+                            known += 1
+                            here += os.path.exists(moves.path(where))
+                    finally:
+                        conn.close()
+    except (zipfile.BadZipFile, sqlite3.Error, OSError, RuntimeError) as exc:
+        raise BackupError("This file is damaged. Try an older one.") from exc
+    return {"host": str(manifest.get("host") or ""), "created": manifest.get("created"),
+            "day": time.strftime("%Y-%m-%d", time.localtime(float(manifest.get("created") or 0))),
+            "pictures": known, "here": here}
+
+
+def new_upload() -> str:
+    """A private file beside the index for a zip on its way in."""
+    folder = os.path.expanduser(os.path.dirname(PENDING_DIR))
+    os.makedirs(folder, exist_ok=True)
+    if _free(folder) < 2 * SPARE:
+        raise BackupError("The SD card is full.")
+    handle, path = tempfile.mkstemp(prefix="upload-", suffix=".zip", dir=folder)
+    os.close(handle)
+    return path
+
+
+def clear_uploads() -> None:
+    """Take away what was uploaded and never decided on before the frame stopped.
+
+    There are passwords in it, and nothing else would ever look at it again.
+    """
+    folder = os.path.expanduser(os.path.dirname(PENDING_DIR))
+    with contextlib.suppress(OSError):
+        for name in os.listdir(folder):
+            if name.startswith("upload-") and name.endswith(".zip"):
+                os.unlink(os.path.join(folder, name))
+
+
+def restore_file(path: str, target_config: str, own: Config, *,
+                 pending: str = PENDING_DIR) -> None:
+    """Lay the settings and the index from one zip out for the next start."""
+    import yaml
+
+    manifest, _files = read_manifest(path)
+    moves = _Moves([(str(manifest.get("home") or ""), os.path.expanduser("~"))])
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            _stage(bundle, moves, os.path.expanduser(target_config),
+                   os.path.expanduser(pending), yaml, own)
+    except (KeyError, TypeError, AttributeError, zipfile.BadZipFile, yaml.YAMLError,
+            sqlite3.Error) as exc:
+        raise BackupError(f"This file is damaged ({exc.__class__.__name__}). "
+                          "Try an older one.") from exc
+    except OSError as exc:
+        raise BackupError(f"Restoring stopped: {exc.strerror or exc}.") from exc
 
 
 def _translate_journal(data: bytes, moves: _Moves) -> bytes:
@@ -1072,6 +1203,12 @@ class Backups:
         self._not_before = time.monotonic() + SETTLE_SECONDS
         #: The last backup was cut short, so the next one does not wait a day.
         self._unfinished = False
+        #: An uploaded zip that waits for "Restore", and what is in it.
+        self._file: dict[str, Any] | None = None
+        from .backup_sync import SyncBackup
+
+        #: The second way, for a frame whose USB ports are out of reach.
+        self.sync = SyncBackup(self)
         #: How the restart after a restore is asked for (set by the frame).
         self.restart: Callable[[], None] = lambda: None
 
@@ -1157,13 +1294,20 @@ class Backups:
             "network": network,
             "folders": roots,
             "last": {**last, "when": when(stamp)} if stamp else None,
+            "sync": self.sync.status(),
+            "file": ({k: v for k, v in self._file.items() if k != "path"}
+                     if self._file else None),
             "stale": bool(self.switched_on() and stamp
                           and time.time() - float(stamp) > STALE_AFTER),
         }
 
     def alert(self) -> bool:
         """Whether somebody should look at the Backup page."""
-        if not self.available or not self.switched_on():
+        if not self.available:
+            return False
+        if self.sync.alert():
+            return True
+        if not self.switched_on():
             return False
         last = self.last()
         old = last.get("at") and time.time() - float(last["at"]) > STALE_AFTER
@@ -1175,12 +1319,16 @@ class Backups:
         if not self.available:
             return
         present = self._in()
+        if self._present is None and self._file is None:
+            clear_uploads()
         if present != self._present:
             if present and self._present is not None:
                 # Plugged in just now: that is somebody waiting for it.
                 self._not_before = time.monotonic() + 5.0
                 self._error = ""
             self._present = present
+        if not self.busy() and self.sync.due():
+            self.sync.start()
         if (not present or self.busy() or not self.switched_on()
                 or time.monotonic() < self._not_before):
             return
@@ -1198,7 +1346,7 @@ class Backups:
         if not self.available:
             raise BackupError("Backups are made by screen 1. Open its page.")
         if self.busy():
-            raise BackupError("The frame is still busy with the stick.")
+            raise BackupError("The frame is still busy with a backup.")
         info = self.stick()
         if info["kind"] == "none":
             raise BackupError("There is no USB stick in the frame.")
@@ -1240,10 +1388,43 @@ class Backups:
             raise BackupError("That backup is not on the stick.")
         self._run("restore", lambda: self._restore(name))
 
+    def take_file(self, path: str) -> None:
+        """An uploaded zip: look into it, and keep it until somebody decides."""
+        self.drop_file()
+        try:
+            self._file = {**look_into(path), "path": path}
+        except BackupError:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            raise
+
+    def drop_file(self) -> None:
+        old, self._file = self._file, None
+        if old:
+            with contextlib.suppress(OSError):
+                os.unlink(old["path"])
+
+    def restore_file(self) -> None:
+        if not self.available:
+            raise BackupError("Backups are made by screen 1. Open its page.")
+        if screens.screen_number():
+            raise BackupError("Switch the second screen off first, then restore.")
+        if not self._file:
+            raise BackupError("Choose a file first.")
+        self._run("restore", self._restore_file)
+
+    def _restore_file(self) -> None:
+        self._tell({"what": "settings"})
+        target = self.app.config.source_path or "~/.config/picframe3/config.yaml"
+        restore_file(self._file["path"], target, self.app.config)
+        _log.info("restored the settings of %s from a file; restarting", self._file["day"])
+        self.drop_file()
+        self.restart()
+
     def _run(self, doing: str, work: Callable[[], None]) -> None:
         with self._lock:
             if self.busy():
-                raise BackupError("The frame is still busy with the stick.")
+                raise BackupError("The frame is still busy with a backup.")
             self._stop.clear()
             self._doing, self._error, self._progress = doing, "", {"what": "looking"}
             self._thread = threading.Thread(target=self._guarded, args=(work,),

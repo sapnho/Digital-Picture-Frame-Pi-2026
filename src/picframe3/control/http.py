@@ -17,6 +17,7 @@ caller.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import ipaddress
 import json
@@ -96,6 +97,8 @@ THUMB_SIZE = (480, 480)
 #: and with ``Restart=always`` in the unit file that is a restart loop rather
 #: than a single crash.  Nothing this API accepts is remotely near a megabyte.
 MAX_BODY_BYTES = 1024 * 1024
+#: The settings and the index of a very large library, zipped.
+MAX_BACKUP_BYTES = 512 * 1024 * 1024
 
 #: How many requests uvicorn will have in flight at once.  Past this it answers
 #: 503 rather than opening another connection, so a burst costs a rejection
@@ -448,9 +451,11 @@ class HttpServer:
         api.add_middleware(_LocalNetworkGuard, max_body=MAX_BODY_BYTES,
                            allowed_hosts=self.allowed_hosts(),
                            allowed_origins=origins,
-                           path_limits=dict.fromkeys(
-                               ("/api/upload", guest.UPLOAD_PATH),
-                               lambda: upload_module.limit_bytes(self.app.config)))
+                           path_limits={
+                               **dict.fromkeys(
+                                   ("/api/upload", guest.UPLOAD_PATH),
+                                   lambda: upload_module.limit_bytes(self.app.config)),
+                               "/api/backup/file": lambda: MAX_BACKUP_BYTES})
 
         auth = self._auth_dependency()
         guard = [Depends(auth)] if auth else []
@@ -856,6 +861,54 @@ class HttpServer:
             """
             return await _backup(self.app.backups.start_restore,
                                  str((body or {}).get("name") or ""))
+
+        @api.post("/api/backup/sync/use", dependencies=guard)
+        async def backup_sync_use(body: dict | None = None):
+            """Send a small file a day to ``{"device_id": …}``, by Syncthing."""
+            return await _backup(self.app.backups.sync.use,
+                                 str((body or {}).get("device_id") or ""))
+
+        @api.post("/api/backup/sync/start", dependencies=guard)
+        async def backup_sync_start():
+            return await _backup(self.app.backups.sync.start)
+
+        @api.post("/api/backup/sync/stop", dependencies=guard)
+        async def backup_sync_stop():
+            return await _backup(self.app.backups.sync.stop_using)
+
+        @api.put("/api/backup/file", dependencies=guard)
+        async def backup_file(request: Request):
+            """One ``frame-….zip`` as the request body.  Nothing changes yet:
+            the answer says what is in it (``file``), and ``…/restore`` uses it."""
+            from ..backup import BackupError, new_upload
+
+            if not self.app.backups.available:
+                raise HTTPException(409, "Backups are made by screen 1. Open its page.")
+            path = await _in_thread(new_upload)
+            loop = asyncio.get_running_loop()
+            try:
+                with open(path, "wb") as out:
+                    async for chunk in upload_module._chunks(request, "The file"):
+                        await loop.run_in_executor(None, out.write, chunk)
+                await _in_thread(self.app.backups.take_file, path)
+            except BaseException as exc:
+                with contextlib.suppress(OSError):
+                    os.unlink(path)
+                if isinstance(exc, BackupError):
+                    raise HTTPException(409, str(exc)) from exc
+                if isinstance(exc, upload_module.UploadError):
+                    raise HTTPException(exc.status, exc.message) from exc
+                raise
+            return await _in_thread(self.app.backups.status)
+
+        @api.post("/api/backup/file/restore", dependencies=guard)
+        async def backup_file_restore():
+            """Use the uploaded file: settings and index only, then restart."""
+            return await _backup(self.app.backups.restore_file)
+
+        @api.post("/api/backup/file/drop", dependencies=guard)
+        async def backup_file_drop():
+            return await _backup(self.app.backups.drop_file)
 
         # -- pictures dropped on the page ---------------------------------
         @api.get("/api/upload", dependencies=guard)

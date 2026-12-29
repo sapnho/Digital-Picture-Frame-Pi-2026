@@ -127,7 +127,8 @@ the Pi and nothing to rebuild when Mesa updates.
   terminal
 - **A backup on a USB stick** — plug a stick in, click once, and the frame
   keeps its pictures, settings and tags on it, once a day. On a new SD card,
-  setup finds the backup and brings everything back
+  setup finds the backup and brings everything back. Where the USB ports are
+  out of reach, Syncthing can carry the settings and tags to a computer
 - **Filter what is shown** — by folder, tags, place and date range, from the
   web UI or from Home Assistant, with a live count of how many pictures a
   filter selects before it is applied. Tags are the keywords already in your

@@ -2090,10 +2090,14 @@ function drawGuest(g) {
   box.dataset.drawn = html;
 }
 
-/* ---- The backup on a USB stick ---------------------------------------------
-   One panel, no settings: which stick is in, how the last backup went, and
-   the way back from one (picframe3/backup.py). */
+/* ---- The backup --------------------------------------------------------------
+   No settings, three panels: a USB stick, Syncthing for a frame whose ports are
+   out of reach, and the way back from a file (picframe3/backup.py and
+   backup_sync.py). */
 let backupPick = "";            // the day chosen for a restore
+let backupDevice = "";          // the computer chosen for Syncthing
+let backupInput = null;         // the file dialog, kept alive while it is open
+let backupSending = false;
 let backupSaid = "";            // why the last click did not work
 
 async function refreshBackup() {
@@ -2134,7 +2138,7 @@ function drawBackup(b) {
   const rows = [];
   const st = b.stick || {};
   const last = b.last;
-  if (b.running) {
+  if (b.running && b.running !== "sync") {
     const p = b.progress || {};
     rows.push(`<p><strong>${b.running === "restore" ? "Restoring" : "Backing up"}…</strong></p>`);
     if (p.what === "pictures" && p.total) {
@@ -2150,9 +2154,7 @@ function drawBackup(b) {
     rows.push(`<p class="muted">Please leave the stick in. ${b.running === "restore"
       ? "The frame restarts when it is done." : "The slideshow carries on meanwhile."}</p>`);
   } else {
-    if (backupSaid || b.error) {
-      rows.push(`<p class="sync-error">${escapeHtml(backupSaid || b.error)}</p>`);
-    }
+    if (b.error) rows.push(`<p class="sync-error">${escapeHtml(b.error)}</p>`);
     if (b.stale) {
       rows.push(`<p class="sync-error">The last backup was ${escapeHtml(last.when)}.
         Plug the backup stick in.</p>`);
@@ -2209,18 +2211,139 @@ function drawBackup(b) {
       }
     }
   }
-  const html = `<div class="panel">${rows.join("")}</div>`;
+  const busy = b.running && b.running !== "sync";
+  const html = (backupSaid ? `<div class="panel"><p class="sync-error">${
+      escapeHtml(backupSaid)}</p></div>` : "") +
+    `<div class="panel"><h2 class="backup-h">On a USB stick</h2>${rows.join("")}</div>` +
+    (busy ? "" : `<div class="panel"><h2 class="backup-h">Through Syncthing</h2>${
+      backupSyncRows(b)}</div><div class="panel"><h2 class="backup-h">Restore from a file</h2>${
+      backupFileRows(b)}</div>`);
   if (box.dataset.drawn === html) return;
-  if (document.activeElement && document.activeElement.id === "backup-day") return;
+  const active = document.activeElement;
+  if (active && ["backup-day", "backup-device"].includes(active.id)) return;
   box.innerHTML = html;
   box.dataset.drawn = html;
   const pick = $("#backup-day");
   if (pick) pick.onchange = () => { backupPick = pick.value; pick.blur(); };
+  const device = $("#backup-device");
+  if (device) device.onchange = () => { backupDevice = device.value; device.blur(); refreshBackup(); };
+  box.querySelectorAll("[data-go]").forEach((el) => { el.onclick = () => go(el.dataset.go); });
   box.querySelectorAll("[data-backup]").forEach((el) => { el.onclick = () => backupAction(el); });
+}
+
+/* Syncthing carries the pictures already; this adds the small file with the
+   rest. Greyed out, with the reason, where the frame has no Syncthing. */
+function backupSyncRows(b) {
+  const s = b.sync || {};
+  const what = `<p>For a frame whose USB ports are hard to reach. Syncthing keeps your pictures
+    on your computer already. This adds a small file once a day, with your settings and tags.</p>`;
+  const choose = (devices, off) => `<p class="sync-row"><select id="backup-device"
+      aria-label="Which computer"${off ? " disabled" : ""}>${devices.length
+      ? devices.map((d) => `<option value="${escapeHtml(d.device_id)}"${
+          d.device_id === backupDevice ? " selected" : ""}>${escapeHtml(d.name)}</option>`).join("")
+      : "<option>No computer yet</option>"}</select>
+    <button class="btn${off ? "" : " btn-primary"}" data-backup="sync/use" type="button"${
+      off ? " disabled" : ""}>Send backups to it</button></p>`;
+  if (s.needs) {
+    const why = {
+      syncthing: ["This frame does not use Syncthing yet.", "Set up Syncthing"],
+      answer: ["Syncthing does not answer just now.", "Look at Syncthing"],
+      device: ["No computer is paired with this frame yet.", "Pair a computer"],
+    }[s.needs];
+    return `<div class="backup-off" aria-disabled="true">${what}${choose([], true)}</div>
+      <p>${why[0]} <button class="btn" data-go="sync" type="button">${why[1]}</button></p>`;
+  }
+  const rows = [];
+  const lines = (list) => (list || []).forEach((line) =>
+    rows.push(`<p class="sync-error">${escapeHtml(line)}</p>`));
+  if (s.error) lines([s.error]);
+  if (s.on && s.device_name) {
+    const name = escapeHtml(s.device_name);
+    if (b.running === "sync") {
+      rows.push(`<p><strong>Writing today’s file…</strong></p>`);
+    } else if (s.last) {
+      rows.push(`<p><strong>Last backup: ${escapeHtml(s.last.when)}</strong>, for ${name}</p>`);
+      if (!s.accepted) {
+        rows.push(`<p>${s.connected ? `One step is left: open Syncthing on ${name} and accept the
+          folder “Picture Frame backup”.` : `${name} is not connected just now. When it is, accept
+          the folder “Picture Frame backup” in Syncthing there, unless you have done so already.`
+          }</p>`);
+      } else {
+        rows.push(`<p class="muted">${s.complete ? `${name} has everything.`
+          : `${name} gets the rest when it is connected.`}</p>`);
+      }
+    } else {
+      rows.push(`<p>The first file for ${name} is written in a few minutes.</p>`);
+    }
+    lines(s.warnings);
+    rows.push(`<p><button class="btn" data-backup="sync/start" type="button"${
+      b.running ? " disabled" : ""}>Back up now</button>
+      <button class="btn" data-backup="sync/stop" type="button">Stop these backups</button></p>`);
+    return rows.join("");
+  }
+  const list = s.devices || [];
+  if (!list.some((d) => d.device_id === backupDevice)) backupDevice = list[0].device_id;
+  const picked = list.find((d) => d.device_id === backupDevice);
+  rows.push(what);
+  rows.push(choose(list, false));
+  lines(picked.warnings);
+  rows.push(`<p class="muted">The file contains the frame’s passwords, so choose a computer of your
+    own. A picture deleted on the frame is deleted there too. Only a USB stick keeps it.</p>`);
+  return rows.join("");
+}
+
+function backupFileRows(b) {
+  const f = b.file;
+  if (backupSending) return `<p class="muted">Sending the file to the frame…</p>`;
+  if (!f) {
+    return `<p>Choose a <code>frame-….zip</code> on this computer, from the Syncthing folder or
+        from a stick. It brings back the settings and tags, not the pictures.</p>
+      <p><button class="btn" data-backup="file" type="button">Choose a file</button></p>`;
+  }
+  const missing = f.pictures - f.here;
+  return `<p><strong>Backup of “${escapeHtml(f.host || "a frame")}” from ${
+      escapeHtml(longDay(f.day))}</strong></p>
+    <p class="${missing ? "sync-error" : "muted"}">${missing
+      ? `${f.here ? `Only ${f.here.toLocaleString("en")}` : "None"} of its ${
+         countOf(f.pictures, "picture", "pictures")} are on this frame. If Syncthing is still bringing them back, wait until it has finished and
+         choose the file again.`
+      : `All of its ${countOf(f.pictures, "picture", "pictures")} are on this frame.`}</p>
+    <p><button class="btn${missing ? "" : " btn-primary"}" data-backup="file/restore"
+        type="button">${missing ? "Restore anyway" : "Restore"}</button>
+      <button class="btn" data-backup="file/drop" type="button">Cancel</button></p>`;
+}
+
+function backupChooseFile() {
+  backupInput = document.createElement("input");
+  backupInput.type = "file";
+  backupInput.accept = ".zip,application/zip";
+  backupInput.onchange = async () => {
+    const file = backupInput.files && backupInput.files[0];
+    if (!file) return;
+    backupSaid = "";
+    backupSending = true;
+    refreshBackup();
+    try {
+      const res = await fetch("/api/backup/file", { method: "PUT", body: file });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
+    } catch (err) {
+      backupSaid = (err && err.message) || "The file could not be sent.";
+    }
+    backupSending = false;
+    refreshBackup();
+  };
+  backupInput.click();
 }
 
 async function backupAction(el) {
   const what = el.dataset.backup;
+  if (what === "file") return backupChooseFile();
+  if (what === "file/restore" && !confirm(
+    "Restore this backup?\n\nThe settings and tags of this frame are replaced by the ones in " +
+    "the file. Your pictures stay as they are. The frame restarts afterwards.")) return;
+  if (what === "sync/stop" && !confirm(
+    "Stop these backups? The files already on your computer stay there.")) return;
   if (what === "restore" && !confirm(
     "Restore this backup?\n\nThe settings and tags of this frame are replaced by the ones " +
     "in the backup. Missing pictures are added, and no picture is deleted. The frame restarts " +
@@ -2231,7 +2354,8 @@ async function backupAction(el) {
   try {
     const res = await fetch(`/api/backup/${what}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(what === "restore" ? { name: backupPick } : {}) });
+      body: JSON.stringify(what === "restore" ? { name: backupPick }
+        : what === "sync/use" ? { device_id: backupDevice } : {}) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
     if (openJob === "backup") drawBackup(data);

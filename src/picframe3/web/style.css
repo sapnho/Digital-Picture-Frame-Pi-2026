@@ -632,6 +632,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
   padding: 7px 9px; background: var(--input-bg); color: var(--text);
   border: 1px solid var(--line); font: inherit; font-size: 13px;
 }
+.panel h2.backup-h { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+/* Offered, but something it needs is missing. The sentence that says what, and
+   the link to it, stay readable. */
+.backup-off { opacity: .45; }
+.backup-off select, .backup-off .btn { cursor: not-allowed; }
 .backup-bar { height: 6px; margin: 0 0 12px; background: var(--tint);
               border-radius: 3px; overflow: hidden; }
 .backup-bar span { display: block; height: 100%; background: var(--accent);

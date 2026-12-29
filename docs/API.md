@@ -292,8 +292,17 @@ the address and the QR code as SVG, `GET /api/guest/card` the card to print.
 | POST | `/api/backup/stop` | no more backups; what is on the stick stays |
 | POST | `/api/backup/restore` | `{"name": "frame-2026-12-29.zip"}` → bring that day back and restart. Pictures are only added |
 
-The four `POST`s answer 409 with the reason in `detail` when there is no stick,
-it cannot be written, or the frame is still busy with it. There is no download:
+| POST | `/api/backup/sync/use` | `{"device_id": "…"}` → send a small file a day to that paired device, by Syncthing |
+| POST | `/api/backup/sync/start`, `/sync/stop` | write today's file now; stop sending |
+| PUT | `/api/backup/file` | one `frame-….zip` as the request body, up to 512 MB. Changes nothing yet: `file` in the answer says which frame and day it is from, and how many of its pictures are here |
+| POST | `/api/backup/file/restore`, `/file/drop` | use that file, settings and tags only, and restart; or forget it |
+
+`sync` in the status has `needs` (`syncthing`, `answer`, `device`, or empty when
+it can be used), the `devices` to choose from with what each would be missing,
+and whether the chosen one has `accepted` the folder and is `complete`.
+
+The `POST`s answer 409 with the reason in `detail` when there is no stick, it
+cannot be written, or the frame is still busy. There is no download:
 the backup contains the passwords, and the page has no login unless you set one.
 
 ## MCP
