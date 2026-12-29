@@ -79,9 +79,25 @@ def setup_logging(level: str = "INFO", file: str = "", journald: bool = True) ->
 # Commands
 # --------------------------------------------------------------------------
 
+def _finish_restore() -> str:
+    """Put restored settings in place before anything reads them.
+
+    Returns a line for the log, which is not set up yet: it needs the settings.
+    """
+    from . import backup, screens
+
+    if screens.screen_number():
+        return ""                      # the supervisor did it before both frames
+    try:
+        return "settings and index restored from a backup" if backup.finish_pending() else ""
+    except Exception as exc:           # a frame that starts beats a perfect restore
+        return f"the restored settings could not be put in place: {exc}"
+
+
 def cmd_run(args) -> int:
     from .app import PicFrame
 
+    restored = _finish_restore()
     config = Config.load(args.config)
     if args.backend:
         config.display.backend = args.backend
@@ -102,6 +118,8 @@ def cmd_run(args) -> int:
     setup_logging(args.log_level or config.logging.level,
                   "" if supervising else config.logging.file, config.logging.journald)
     _log.info("picframe3 %s starting", __version__)
+    if restored:
+        _log.info("%s", restored)
     if kept_clear:
         _log.info("screen 2 leaves to screen 1: %s", ", ".join(kept_clear))
 
@@ -279,7 +297,7 @@ def cmd_scan(args) -> int:
         geocoder=geocoder,
         include_videos=config.library.include_videos,
         ignore_hidden=config.library.ignore_hidden,
-        exclude=config.library.exclude,
+        exclude=[*config.library.exclude, usb.BACKUP_FOLDER],
         prune_max_fraction=config.library.prune_max_fraction,
         mounted_roots=[usb.MOUNT_POINT] if stick else [],
     )

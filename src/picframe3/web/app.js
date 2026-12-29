@@ -1368,6 +1368,7 @@ const ICONS = {
   net: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',
   updates: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/>',
   upload: '<path d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16"/>',
+  backup: '<rect x="7" y="9" width="10" height="12" rx="1.5"/><path d="M9 9V3h6v6M11 6h.01M13 6h.01"/>',
   guest: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 15V8.5m0 0L9.5 11m2.5-2.5l2.5 2.5"/>',
   mcp: '<rect x="5" y="8" width="14" height="11"/><path d="M12 8V4M9 13h.01M15 13h.01M9 16h6"/>',
 };
@@ -1490,17 +1491,18 @@ function renderJobs() {
   const el = $("#jobs");
   if (!el) return;
   el.innerHTML = "";
-  const add = (id, label, n, ic) => {
+  const add = (id, label, n, ic, alert) => {
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("aria-current", id === view ? "true" : "false");
     b.innerHTML = `<span class="jobs-name">${icon(ic, 20)}<span>${escapeHtml(label)}</span></span>` +
-      (n ? `<span class="badge">${n} changed</span>` : "");
+      (n ? `<span class="badge">${n} changed</span>` : "") +
+      (alert ? `<span class="badge badge-alert">look here</span>` : "");
     b.onclick = () => go(id);
     el.appendChild(b);
   };
   const jobSections = new Set();
-  JOBS.forEach((j) => add(j.name, j.kicker, nChanged(pageKeys(j)), j.name));
+  JOBS.forEach((j) => add(j.name, j.kicker, nChanged(pageKeys(j)), j.name, j.alert));
   OTHER.forEach((x) => add(x.name, LABEL_OVERRIDE[x.name] || x.label,
     nChanged(x.fields.map((f) => f.key)), x.name));
 }
@@ -1597,14 +1599,15 @@ function renderMain() {
   if (!job) return;
   const s = secByName[job.section];
   const own = OWNER[job.section] === job.name;
-  const restElsewhere = !own && LEFT.some((f) => f.sec === job.section);
+  const restElsewhere = !own && job.keys.length && LEFT.some((f) => f.sec === job.section);
   const extra = EXTRA[job.name];
   const vis = extra.filter((f) => showAdv || !f.advanced);
   const na = extra.filter((f) => f.advanced).length;
   page.innerHTML =
     `<p class="crumb">Settings / ${escapeHtml(job.kicker)}</p>` +
     `<h1>${icon(job.name, 34)}<span>${escapeHtml(job.title)}</span></h1>` +
-    `<p class="intro">${job.keys.length} settings for this job. ${escapeHtml(s ? s.prose : "")}</p>` +
+    `<p class="intro">${job.keys.length ? `${job.keys.length} settings for this job. ` : ""}` +
+    `${escapeHtml(job.prose || (s ? s.prose : ""))}</p>` +
     `<div id="slot"></div><div id="rows"></div>` +
     (extra.length
       ? `<h2 class="gh more-h">More in “${escapeHtml(s.label)}” (${extra.length})</h2>` +
@@ -1616,7 +1619,7 @@ function renderMain() {
         `The rest of “${escapeHtml(s.label)}” is under ` +
         `${escapeHtml(jobByName[OWNER[job.section]].kicker)} →</button></p>` : "");
 
-  if (["sync", "mail", "motion", "guest"].includes(job.name)) {
+  if (["sync", "mail", "motion", "guest", "backup"].includes(job.name)) {
     $("#slot").replaceWith($("#sheet-extra"));
     openJob = job.name;
     drawSheetExtra(job);
@@ -1995,6 +1998,14 @@ function drawSheetExtra(job) {
     drawMotion();
     return;
   }
+  if (job && job.name === "backup") {
+    box.hidden = false;
+    box.innerHTML = `<div class="panel"><p class="muted">Looking for a USB stick…</p></div>`;
+    refreshBackup();
+    // A stick that is plugged in while the page is open appears by itself.
+    syncTimer = setInterval(refreshBackup, 2000);
+    return;
+  }
   if (job && job.name === "guest") {
     box.hidden = false;
     box.innerHTML = `<div class="panel"><p class="muted">Asking the frame…</p></div>`;
@@ -2077,6 +2088,158 @@ function drawGuest(g) {
   if (box.dataset.drawn === html) return;
   box.innerHTML = html;
   box.dataset.drawn = html;
+}
+
+/* ---- The backup on a USB stick ---------------------------------------------
+   One panel, no settings: which stick is in, how the last backup went, and
+   the way back from one (picframe3/backup.py). */
+let backupPick = "";            // the day chosen for a restore
+let backupSaid = "";            // why the last click did not work
+
+async function refreshBackup() {
+  if (openJob !== "backup") return stopSyncPolling();
+  try {
+    drawBackup(await api("/api/backup"));
+  } catch (err) {
+    delete $("#sheet-extra").dataset.drawn;
+    $("#sheet-extra").innerHTML =
+      `<div class="panel"><p class="muted">The frame does not answer just now. After a ` +
+      `restore it restarts, which takes about a minute.</p></div>`;
+  }
+}
+
+const gb = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)} GB`
+  : `${Math.max(1, Math.round((n || 0) / 1e6))} MB`;
+const countOf = (n, one, many) => `${(n || 0).toLocaleString("en")} ${n === 1 ? one : many}`;
+
+function longDay(day) {
+  const d = new Date(`${day}T12:00:00`);
+  return isNaN(d) ? day : d.toLocaleDateString("en-GB",
+    { day: "numeric", month: "long", year: "numeric" });
+}
+
+function backupRestoreRow(st) {
+  const list = st.backups || [];
+  if (!list.length) return "";
+  if (!list.some((b) => b.name === backupPick)) backupPick = list[0].name;
+  return `<p class="sync-row"><select id="backup-day" aria-label="Which backup">${
+    list.map((b) => `<option value="${escapeHtml(b.name)}"${
+      b.name === backupPick ? " selected" : ""}>${escapeHtml(longDay(b.day))}</option>`).join("")
+    }</select>
+    <button class="btn" data-backup="restore" type="button">Restore this backup</button></p>`;
+}
+
+function drawBackup(b) {
+  const box = $("#sheet-extra");
+  const rows = [];
+  const st = b.stick || {};
+  const last = b.last;
+  if (b.running) {
+    const p = b.progress || {};
+    rows.push(`<p><strong>${b.running === "restore" ? "Restoring" : "Backing up"}…</strong></p>`);
+    if (p.what === "pictures" && p.total) {
+      const share = p.bytes_total ? Math.min(100, 100 * p.bytes / p.bytes_total) : 100;
+      rows.push(`<p>${countOf(p.done, "file", "files")} of ${p.total.toLocaleString("en")},
+        ${gb(p.bytes)} of ${gb(p.bytes_total)}</p>
+        <div class="backup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="${Math.round(share)}"><span style="width:${share.toFixed(1)}%"></span></div>`);
+    } else {
+      rows.push(`<p class="muted">${p.what === "settings" ? "Settings and tags"
+        : "Looking at what is there already"}…</p>`);
+    }
+    rows.push(`<p class="muted">Please leave the stick in. ${b.running === "restore"
+      ? "The frame restarts when it is done." : "The slideshow carries on meanwhile."}</p>`);
+  } else {
+    if (backupSaid || b.error) {
+      rows.push(`<p class="sync-error">${escapeHtml(backupSaid || b.error)}</p>`);
+    }
+    if (b.stale) {
+      rows.push(`<p class="sync-error">The last backup was ${escapeHtml(last.when)}.
+        Plug the backup stick in.</p>`);
+    }
+    if (last && last.problem) rows.push(`<p class="sync-error">${escapeHtml(last.problem)}</p>`);
+    if (b.on && last) {
+      rows.push(`<p><strong>Last backup: ${escapeHtml(last.when)}</strong>, with
+        ${countOf(last.pictures, "file", "files")} (${gb(last.size)})</p>`);
+      for (const line of last.skipped || []) {
+        rows.push(`<p class="sync-error">${escapeHtml(line)}</p>`);
+      }
+      for (const line of last.notes || []) rows.push(`<p class="muted">${escapeHtml(line)}</p>`);
+    }
+    if (st.kind === "none") {
+      rows.push(b.on
+        ? `<p>The backup stick is not in the frame. Plug it in now and then, and the next
+            backup starts by itself.</p>`
+        : `<p>Plug a USB stick into the frame. It appears here after a few seconds.</p>
+           <p class="muted">Your pictures need about ${gb(b.size)}. The stick has to be formatted
+             as exFAT or FAT32, as most are.</p>`);
+    } else if (st.locked) {
+      rows.push(`<p class="sync-error">There is a stick in the frame, but the frame may not
+        write to it. Is it write-protected?</p>`);
+    } else if (st.kind === "new" || (st.kind === "ours" && !b.on)) {
+      rows.push(`<p>There is a USB stick in the frame with ${gb(st.free)} free. Your pictures
+        need about ${gb(b.size)}.</p>
+        <p class="muted">What is on the stick already stays there. The backup contains the
+          frame’s passwords, so keep the stick in a safe place.</p>
+        <p><button class="btn btn-primary" data-backup="use" type="button">Use this stick for
+          backups</button></p>`);
+    } else if (st.kind === "ours") {
+      rows.push(`<p>The backup stick is in, with ${gb(st.free)} free. The frame backs up once a
+        day while it is, and you can take it out at any time.</p>
+        <p><button class="btn btn-primary" data-backup="start" type="button">Back up now</button>
+          <button class="btn" data-backup="stop" type="button">Stop backups</button></p>`);
+    } else if (st.kind === "other") {
+      const newest = (st.backups || [])[0];
+      rows.push(`<p>This stick holds a backup of ${st.host
+        ? `the frame “${escapeHtml(st.host)}”` : "another frame"}${newest
+        ? ` from ${escapeHtml(longDay(newest.day))}` : ""}.</p>`);
+      rows.push(backupRestoreRow(st));
+      rows.push(`<p class="muted">Or use the stick for this frame. The other backup stays on it,
+        in a folder of its own.</p>
+        <p><button class="btn" data-backup="use" type="button">Use it for this frame</button></p>`);
+    }
+    if (st.kind === "ours" && (st.backups || []).length) {
+      rows.push(`<p class="sync-head">Go back to an earlier day</p>`);
+      rows.push(backupRestoreRow(st));
+    }
+    if (!(last && last.notes && last.notes.length)) {
+      for (const path of b.network || []) {
+        rows.push(`<p class="muted">${escapeHtml(path)} is on a network drive, so it is not in
+          the backup.</p>`);
+      }
+    }
+  }
+  const html = `<div class="panel">${rows.join("")}</div>`;
+  if (box.dataset.drawn === html) return;
+  if (document.activeElement && document.activeElement.id === "backup-day") return;
+  box.innerHTML = html;
+  box.dataset.drawn = html;
+  const pick = $("#backup-day");
+  if (pick) pick.onchange = () => { backupPick = pick.value; pick.blur(); };
+  box.querySelectorAll("[data-backup]").forEach((el) => { el.onclick = () => backupAction(el); });
+}
+
+async function backupAction(el) {
+  const what = el.dataset.backup;
+  if (what === "restore" && !confirm(
+    "Restore this backup?\n\nThe settings and tags of this frame are replaced by the ones " +
+    "in the backup. Missing pictures are added, and no picture is deleted. The frame restarts " +
+    "afterwards.")) return;
+  if (what === "stop" && !confirm("Stop backups? What is on the stick stays there.")) return;
+  el.disabled = true;
+  backupSaid = "";
+  try {
+    const res = await fetch(`/api/backup/${what}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(what === "restore" ? { name: backupPick } : {}) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "");
+    if (openJob === "backup") drawBackup(data);
+  } catch (err) {
+    backupSaid = (err && err.message) || "That did not work.";
+    delete $("#sheet-extra").dataset.drawn;
+    refreshBackup();
+  }
 }
 
 /* ---- Photographs by mail ---------------------------------------------------

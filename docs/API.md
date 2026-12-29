@@ -282,6 +282,20 @@ this. They answer 404 while the setting is off.
 The owner's side is behind the login like everything else: `GET /api/guest` is
 the address and the QR code as SVG, `GET /api/guest/card` the card to print.
 
+### The backup on a USB stick
+
+| method | path | |
+|---|---|---|
+| GET | `/api/backup` | `stick.kind` (`none`, `new`, `ours`, `other`) with the free space and the days on it, `on`, `running` (`backup`, `restore` or empty) with `progress`, `last`, `error`, and `stale` after five weeks without one |
+| POST | `/api/backup/use` | use the stick that is in for this frame from now on, and start. Another frame's backup on it is renamed, not deleted |
+| POST | `/api/backup/start` | back up now |
+| POST | `/api/backup/stop` | no more backups; what is on the stick stays |
+| POST | `/api/backup/restore` | `{"name": "frame-2026-12-29.zip"}` → bring that day back and restart. Pictures are only added |
+
+The four `POST`s answer 409 with the reason in `detail` when there is no stick,
+it cannot be written, or the frame is still busy with it. There is no download:
+the backup contains the passwords, and the page has no login unless you set one.
+
 ## MCP
 
 With `mcp.enabled`, the frame answers the

@@ -628,6 +628,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 6px; }
 .sync-row .muted, .sync-id .muted { font-size: 12.5px; }
 .sync-row .btn, .sync-id .btn { margin-left: auto; padding: 4px 9px; font-size: 12.5px; }
 .sync-error { color: var(--danger); font-size: 12.5px; }
+.sync-row select {
+  padding: 7px 9px; background: var(--input-bg); color: var(--text);
+  border: 1px solid var(--line); font: inherit; font-size: 13px;
+}
+.backup-bar { height: 6px; margin: 0 0 12px; background: var(--tint);
+              border-radius: 3px; overflow: hidden; }
+.backup-bar span { display: block; height: 100%; background: var(--accent);
+                   transition: width .6s linear; }
 .motion-now { display: flex; align-items: center; gap: 8px; }
 .motion-now .muted { margin-left: auto; font-size: 12.5px; }
 .motion-dot {

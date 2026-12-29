@@ -613,8 +613,12 @@ class HttpServer:
             viewer = self.app.config.viewer
             languages = await _in_thread(locales.options, viewer.locale,
                                          viewer.date_format)
-            return schema(self.app.config,
-                          extra_options={"folders": options, "locales": languages})
+            built = schema(self.app.config,
+                           extra_options={"folders": options, "locales": languages})
+            for job in built["jobs"]:
+                if job["name"] == "backup":
+                    job["alert"] = self.app.backups.alert()
+            return built
 
         @api.patch("/api/config", dependencies=guard)
         async def patch_config(body: dict, persist: bool = Query(False)):
@@ -810,6 +814,48 @@ class HttpServer:
             except sync_module.SyncError as exc:
                 raise HTTPException(400, str(exc)) from exc
             return await _in_thread(sync_module.status, self.app.config)
+
+        # -- the backup on a USB stick ------------------------------------
+        async def _backup(action, *args):
+            from ..backup import BackupError
+
+            try:
+                await _in_thread(action, *args)
+            except BackupError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return await _in_thread(self.app.backups.status)
+
+        @api.get("/api/backup", dependencies=guard)
+        async def backup_status():
+            """Which stick is in, how the last backup went, what is running."""
+            return await _in_thread(self.app.backups.status)
+
+        @api.post("/api/backup/use", dependencies=guard)
+        async def backup_use():
+            """Use the stick that is in for this frame's backups, from now on.
+
+            Another frame's backup on it is renamed, never deleted.
+            """
+            return await _backup(self.app.backups.use)
+
+        @api.post("/api/backup/start", dependencies=guard)
+        async def backup_start():
+            return await _backup(self.app.backups.start)
+
+        @api.post("/api/backup/stop", dependencies=guard)
+        async def backup_stop():
+            """No more backups.  What is on the stick stays."""
+            return await _backup(self.app.backups.stop_using)
+
+        @api.post("/api/backup/restore", dependencies=guard)
+        async def backup_restore(body: dict | None = None):
+            """Bring ``{"name": "frame-2026-12-29.zip"}`` back, then restart.
+
+            Pictures are only added.  The settings and the index are replaced
+            by the ones in the backup, at the restart.
+            """
+            return await _backup(self.app.backups.start_restore,
+                                 str((body or {}).get("name") or ""))
 
         # -- pictures dropped on the page ---------------------------------
         @api.get("/api/upload", dependencies=guard)

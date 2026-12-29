@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.45.0 (2026-12-29)
+
+- Back up the frame to a USB stick, and bring everything back on a new SD card ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))
+
 ## 3.44.0 (2026-12-29)
 
 - Captions of a portrait pair sit under their own pictures, and pairs can be spread evenly ([#42](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/42))

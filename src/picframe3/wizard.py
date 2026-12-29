@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 from pathlib import Path
 
 from . import __version__
@@ -446,8 +447,6 @@ def setup_syncthing(config: Config, user: str) -> bool:
     uses, rather than a second implementation here that only the wizard would
     ever exercise: if it works now, it works from the page later.
     """
-    from . import sync as sync_module
-
     say("")
     note("Syncthing pairs with your phone, Mac, PC or NAS once and then keeps "
          "a folder in step in both directions. Nothing goes through anybody "
@@ -462,6 +461,12 @@ def setup_syncthing(config: Config, user: str) -> bool:
              "tab keeps its own \u2014 so it is recoverable, twice over. Pick "
              "\u201cno\u201d above if you would rather the frame never sent "
              "anything back.")
+    return switch_on_syncthing(config, user)
+
+
+def switch_on_syncthing(config: Config, user: str) -> bool:
+    """The part without a question: also what a restored frame goes through."""
+    from . import sync as sync_module
 
     install_sync_support(user)
 
@@ -1474,6 +1479,100 @@ def restart_frame(user: str) -> None:
             f"{(result.stderr or result.stdout).strip()[:160]}{RESET}")
 
 
+# --------------------------------------------------------------------------
+# A backup on a USB stick instead of the questions
+# --------------------------------------------------------------------------
+
+def usb_disk_plugged_in(sys_block: str = "/sys/block") -> bool:
+    """Whether any USB disk is there at all, mounted or not."""
+    try:
+        return any("/usb" in os.path.realpath(os.path.join(sys_block, name))
+                   for name in os.listdir(sys_block))
+    except OSError:
+        return False
+
+
+def offer_restore(user: str, target: str, *, mount: str | None = None) -> dict | None:
+    """On a new card with the backup stick in: bring everything back (issue #43).
+
+    What the backup says about itself when the settings and the pictures are
+    in place, so that the setup can skip its questions; ``None`` when they are
+    not.  With no stick plugged in this asks nothing.
+    """
+    from . import backup
+
+    mount = mount or backup.MOUNT_POINT
+    if not backup.stick_present(mount):
+        if not usb_disk_plugged_in():
+            note("Is there a picframe3 backup on a USB stick? Then stop here with "
+                 "Ctrl-C, plug the stick in and run 'picframe3 setup'.")
+            return None
+        # A fresh Raspberry Pi OS Lite mounts nothing by itself: the rule that
+        # does is ours, and this setup has not installed it yet.
+        say("\n   Looking at the USB stick\u2026")
+        install_usb_rule(user)
+        for _ in range(20):
+            if backup.stick_present(mount):
+                break
+            time.sleep(0.5)
+    names = backup.list_backups(mount) if backup.stick_present(mount) else []
+    if not names:
+        return None
+
+    folder = os.path.join(backup.backup_root(mount), backup.SETTINGS_FOLDER)
+    for name in names:
+        try:
+            manifest, _files = backup.read_manifest(os.path.join(folder, name))
+            break
+        except backup.BackupError as exc:
+            say(f"{YELLOW}   ! {exc}{RESET}")
+    else:
+        return None
+
+    heading("A backup")
+    created = time.strftime("%d %B %Y", time.localtime(float(manifest.get("created") or 0)))
+    say(f"   The USB stick holds a backup of \u201c{manifest.get('host') or 'a frame'}\u201d "
+        f"from {created}, with {manifest.get('pictures') or 0} files.")
+    if not confirm("   Restore it? The setup then skips its questions", default=True):
+        return None
+
+    def show(p: dict) -> None:
+        if p.get("what") == "pictures" and p.get("total"):
+            print(f"\r   {p['done']} of {p['total']} files, "
+                  f"{p['bytes'] / 1e9:.1f} of {p['bytes_total'] / 1e9:.1f} GB   ",
+                  end="", flush=True)
+
+    try:
+        result = backup.restore(mount, name, target, progress=show)
+        backup.finish_pending()
+    except (backup.BackupError, OSError) as exc:
+        say(f"\n{YELLOW}   ! {exc}{RESET}")
+        note("Here is the ordinary setup instead. You can try the restore again later, "
+             "on the frame's page under Settings, Backup.")
+        return None
+    say(f"\n   {GREEN}\u2713{RESET} {result.pictures} files and the settings are back")
+    for line in result.notes:
+        note(line)
+    return manifest
+
+
+def after_restore(config: Config, user: str, *, shared: bool) -> tuple[bool, bool]:
+    """What a backup cannot carry: programs, and passwords kept by them."""
+    for folder in config.library.picture_folders:
+        Path(folder).expanduser().mkdir(parents=True, exist_ok=True)
+    synced = False
+    if config.sync.enabled:
+        step("Syncthing")
+        synced = switch_on_syncthing(config, user)
+        note("This card has a new Syncthing id, so pair your other devices with "
+             "it once more.")
+    if shared:
+        step("The file share")
+        note("The old frame had a file share. Its password is not in the backup.")
+        shared = setup_samba(config, user)
+    return synced, shared
+
+
 def run_sections(config: Config, target: str, user: str, sections: list[str]) -> int:
     steps = {
         "pictures": lambda: choose_pictures(config),
@@ -1553,7 +1652,8 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
         say("   Run 'picframe3 setup' on a terminal to change any of this.")
         return 0
 
-    if os.path.exists(target):
+    fresh = not os.path.exists(target)
+    if not fresh:
         config = Config.load(target)
         # `doctor` sends people here when a permission rule is missing, and
         # none of the sections below writes one -- so put back whatever is
@@ -1577,13 +1677,18 @@ def run(config_path: str | None = None, *, venv_bin: str | None = None,
     _STEP[0] = 0
     hardware_ok = check_hardware()
 
-    choose_pictures(config)
-    synced, shared = setup_copying(config, user)
-    setup_web(config)
-    setup_mqtt(config)
-    setup_look(config)
-    setup_dates(config)
-    setup_geo(config)
+    restored = offer_restore(user, target) if fresh else None
+    if restored is not None:
+        config = Config.load(target)
+        synced, shared = after_restore(config, user, shared=bool(restored.get("share")))
+    else:
+        choose_pictures(config)
+        synced, shared = setup_copying(config, user)
+        setup_web(config)
+        setup_mqtt(config)
+        setup_look(config)
+        setup_dates(config)
+        setup_geo(config)
 
     config.save(target)
     say(f"\n   {GREEN}✓{RESET} configuration written to {target}")

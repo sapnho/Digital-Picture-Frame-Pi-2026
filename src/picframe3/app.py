@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from . import __version__, phone, screens, uischema, usb
+from . import __version__, backup, phone, screens, uischema, usb
 from . import settings as settings_module
 from .config import Config, set_time_locale
 from .control.power import BacklightControl, PowerSchedule
@@ -157,6 +157,8 @@ class PicFrame:
         self._usb_present: bool | None = None
         self._usb_pending = False
         self._usb_checked_at = 0.0
+        #: Backups to a USB stick (issue #43).
+        self.backups = backup.Backups(self)
         self._overlay_mtime: float | None = None
         #: The row the caption band starts at, while there is one, and the QR
         #: code that is up: what it says and where, or None.
@@ -215,7 +217,8 @@ class PicFrame:
         # them -- but somebody who turns that off to index a folder beginning
         # with a dot would otherwise find every photograph they have ever
         # removed back in the library, out of .stversions.
-        for name in (".stfolder", ".stversions"):
+        # A backup on a stick holds the frame's own pictures a second time.
+        for name in (".stfolder", ".stversions", usb.BACKUP_FOLDER):
             if name not in exclude:
                 exclude.append(name)
         return exclude
@@ -1967,6 +1970,9 @@ class PicFrame:
     # ------------------------------------------------------------------
     async def _maintenance_loop(self) -> None:
         cfg = self.config
+        loop_ = asyncio.get_running_loop()
+        self.backups.restart = lambda: self.bus.submit_threadsafe(
+            loop_, Command(Action.RESTART, source="restore"))
         # Before the first scan, not after: a removal that only now gets its
         # fingerprint has to be in the held-out list by the time the scan
         # decides what belongs in the playlist.
@@ -2012,6 +2018,11 @@ class PicFrame:
             if now - self._usb_checked_at >= USB_CHECK_SECONDS:
                 self._usb_checked_at = now
                 await self._check_usb()
+                try:
+                    await asyncio.get_running_loop().run_in_executor(
+                        None, self.backups.look)
+                except Exception as exc:    # a bad stick never stops the frame
+                    _log.warning("could not look for a backup stick: %s", exc)
 
             if cfg.library.rescan_interval > 0 and now - last_scan > cfg.library.rescan_interval:
                 last_scan = now
@@ -2398,6 +2409,7 @@ class PicFrame:
 
     def shutdown(self) -> None:
         _log.info("shutting down")
+        self.backups.cancel()
         # Hand the screen back switched on.  Stopping the service during an
         # off-period used to leave the monitor in DPMS-off with no console
         # either, which from the sofa is indistinguishable from a dead Pi.

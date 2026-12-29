@@ -29,6 +29,10 @@ from collections.abc import Sequence
 #: among its picture folders.
 MOUNT_POINT = "/media/usb"
 
+#: The folder a backup lives in on the stick (:mod:`picframe3.backup`).  Its
+#: pictures are copies of the frame's own, so the scanner never goes in there.
+BACKUP_FOLDER = "picframe3-backup"
+
 
 def _norm(path: str) -> str:
     return os.path.abspath(os.path.expanduser(path)).rstrip("/") or "/"

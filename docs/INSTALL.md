@@ -592,6 +592,48 @@ photographs are left exactly where they are; delete
 
 ---
 
+## Backing up the frame
+
+SD cards do fail. Raspberry Pi OS and picframe3 are quickly installed again;
+your pictures, your settings and the tags are not. So those are what the frame
+keeps on a USB stick:
+
+1. Plug a stick into the Pi. It has to be formatted exFAT or FAT32 (most are)
+   and large enough for your pictures. What is on it already stays there.
+2. Open **Settings → Backup** on the frame's page and click **Use this stick
+   for backups**.
+
+From then on the frame backs up once a day while the stick is in, and copies
+only what is new. You can also keep the stick in a drawer and plug it in now
+and then: the backup starts by itself after a few seconds. The page says when
+the last one ran, and that something needs a look when the stick is full or
+has not been seen for five weeks.
+
+On the stick, the folder `picframe3-backup` holds the pictures as ordinary
+files, which any computer can open, and one small zip per day with the settings
+and what the frame has learned: the AI tags, the removed pictures and the play
+history. The last seven are kept. **These zips contain the frame's passwords,
+so keep the stick in a safe place.** A picture you remove on the frame stays on
+the stick. Names that FAT and exFAT do not allow (`Dinner 12:30.jpg`) are
+changed on the stick and put right by a restore. Picture folders on a network
+drive are not part of the backup.
+
+**On a new SD card**, write the card and plug the stick in *before* you run the
+installer. Setup finds the backup and asks one question instead of all the
+usual ones. It works with another user name too. Two things it cannot bring
+back: a password on the file share, which it asks for again, and the Syncthing
+pairing, because the new card has a new Syncthing id.
+
+**On a frame that is already running**, **Settings → Backup** offers the days
+on the stick. A restore replaces the settings and the tags, adds the pictures
+that are missing, deletes none, and restarts the frame. The settings it
+replaced stay beside the new ones as `config.yaml.before-restore`.
+
+The frame can use one stick at a time. To play pictures from another stick,
+take the backup stick out first.
+
+---
+
 ## Which Raspberry Pi
 
 **Pi 4, 400 or 5.** picframe3 renders with OpenGL ES 3, which Mesa's `v3d`

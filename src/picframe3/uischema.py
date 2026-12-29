@@ -1039,6 +1039,11 @@ def _state_guest(c) -> str:
     return "On \u00b7 " + " \u00b7 ".join(bits)
 
 
+def _state_backup(_c) -> str:
+    """The panel says how the last one went; that is not a setting."""
+    return "pictures and settings, on a USB stick"
+
+
 def _state_video(c) -> str:
     s = c.slideshow
     if not c.library.include_videos:
@@ -1187,6 +1192,12 @@ JOBS = [
     {"name": "guest", "kicker": "Guests", "title": "Photos that visitors add with their phone",
      "section": "guest", "state": _state_guest,
      "fields": ["guest.enabled", "guest.allow_controls"]},
+    # No settings: the page is the panel that talks to picframe3.backup.
+    {"name": "backup", "kicker": "Backup", "title": "A copy on a USB stick",
+     "section": "library", "state": _state_backup, "fields": [],
+     "prose": "Your pictures, your settings and what the frame has learned about "
+              "the pictures. If the SD card ever fails, everything comes back "
+              "from the stick."},
     {"name": "video", "kicker": "Video", "title": "How a video clip plays",
      "section": "slideshow", "state": _state_video,
      "fields": ["slideshow.video_max_seconds", "slideshow.video_loop",
@@ -1241,7 +1252,8 @@ def jobs(config) -> list[dict[str, Any]]:
             state = ""
         out.append({"name": job["name"], "kicker": job["kicker"],
                     "title": job["title"], "section": job["section"],
-                    "fields": fields_, "state": state})
+                    "fields": fields_, "state": state,
+                    "prose": job.get("prose", "")})
     return out
 
 
