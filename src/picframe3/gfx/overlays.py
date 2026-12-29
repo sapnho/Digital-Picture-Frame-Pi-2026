@@ -90,12 +90,17 @@ def info_bar(
     scrim_opacity: float = 0.55,
     separator: str | None = None,
     background: str = "gradient",
+    pictures: Sequence[tuple[float, float]] | None = None,
 ) -> Placement | None:
     """Caption block anchored to the bottom of the screen.
 
     ``background`` is what sets it off from the picture: ``gradient`` darkens
     the bottom of the screen, most at the very edge, ``box`` puts a dark box
     just behind the words.  ``scrim_opacity`` is how dark either one is.
+
+    ``pictures`` says where the two pictures of a pair are, as fractions of the
+    screen's width.  Without it each is taken to be in the middle of its half,
+    which for a pair standing close together in a mat it is not (issue #42).
 
     ``lines`` is either a list of strings (one caption across the full width)
     or a list of *two* such lists, in which case each caption is centred under
@@ -110,11 +115,13 @@ def info_bar(
 
     w, h = screen
     paired = len(texts) > 1
-    column_w = (w // len(texts)) - style.margin_x
+    centres, widths = [w // 2], [w - style.margin_x]
+    if paired:
+        centres, widths = _under_pictures(pictures, w, style)
     bodies = [
-        textstyle.render_text(text, style, max_width=max(80, column_w),
+        textstyle.render_text(text, style, max_width=max(80, width),
                               align="C" if paired else None) if text else None
-        for text in texts
+        for text, width in zip(texts, widths, strict=True)
     ]
     rendered = [b for b in bodies if b is not None]
     if not rendered:
@@ -133,8 +140,7 @@ def info_bar(
         if body is None:
             continue
         if paired:
-            centre = w * (2 * index + 1) // (2 * len(texts))
-            x = centre - body.width // 2
+            x = centres[index] - body.width // 2
         else:
             justify = style.justify.upper()
             if justify == "C":
@@ -143,11 +149,35 @@ def info_bar(
                 x = w - body.width - style.margin_x
             else:
                 x = style.margin_x
-        x, y = max(0, min(x, w - body.width)), (band_h - body.height) // 2
+        # Side by side, both end at the bottom, so that a short caption stays
+        # where captions always are when the one beside it needs three lines.
+        x, y = max(0, min(x, w - body.width)), (
+            max(0, band_h - style.margin_y - body.height) if paired
+            else (band_h - body.height) // 2)
         if boxed and scrim_opacity > 0:
             _box_behind(layer, _caption_area(body, x, y, style), style.size, scrim_opacity)
         layer.alpha_composite(body, (x, y))
     return Placement(layer, 0, h - band_h)
+
+
+def _under_pictures(pictures: Sequence[tuple[float, float]] | None, w: int,
+                    style: TextStyle) -> tuple[list[int], list[int]]:
+    """The centre of each caption of a pair, and how wide it may get.
+
+    As wide as it can be around its own centre without passing the middle of
+    the gap between the pictures, where the other caption's room begins.
+    """
+    if not pictures or len(pictures) != 2:
+        pictures = [(0.0, 0.5), (0.5, 1.0)]
+    middle = (pictures[0][1] + pictures[1][0]) / 2 * w
+    centres, widths = [], []
+    for index, (left, right) in enumerate(pictures):
+        centre = (left + right) / 2 * w
+        outside = (centre if index == 0 else w - centre) - style.margin_x / 2
+        inside = abs(middle - centre) - style.size * 0.6      # the box needs some
+        centres.append(round(centre))
+        widths.append(int(2 * min(outside, inside)))
+    return centres, widths
 
 
 def _caption_area(body: Image.Image, x: int, y: int,

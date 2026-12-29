@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.44.0 (2026-12-29)
+
+- Captions of a portrait pair sit under their own pictures, and pairs can be spread evenly ([#42](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/42))
+
 ## 3.43.0 (2026-12-29)
 
 - A dark box behind the caption and the clock, for bright pictures ([#41](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/41))

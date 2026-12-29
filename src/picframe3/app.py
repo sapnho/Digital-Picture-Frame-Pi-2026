@@ -357,6 +357,7 @@ class PicFrame:
                 bevel_width=v.mat_bevel_width,
                 light=v.mat_light,
                 tolerance=v.mat_tolerance,
+                spread_pairs=bool(v.mat_spread_pairs),
             ),
             portrait_pairs=self.pairs_fit(self.config.slideshow.portrait_pairs),
             mat_videos=bool(v.mat_videos),
@@ -854,6 +855,7 @@ class PicFrame:
             scrim_opacity=self.config.viewer.text_scrim,
             separator=self.config.viewer.text_separator,
             background=self.config.viewer.text_background,
+            pictures=self.slideshow.current_columns,
         )
         if placement is None:
             self.renderer.set_overlay("info", None)

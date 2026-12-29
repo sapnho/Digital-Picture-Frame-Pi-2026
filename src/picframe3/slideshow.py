@@ -68,6 +68,8 @@ class SlideshowController:
         self.current: list[Record] = []
         #: How that picture was laid out (cover/contain/blur/mat), for the API.
         self.current_fit = ""
+        #: Where the two pictures of a pair are; see PreparedSlide.columns.
+        self.current_columns: list[tuple[float, float]] = []
         self.next_change_at = 0.0
         self._video_progress: tuple[float, float] | None = None
         self.slide_started = 0.0
@@ -242,6 +244,7 @@ class SlideshowController:
         self.placeholder_shown = False
         self.current = group
         self.current_fit = prepared.fit
+        self.current_columns = prepared.columns
         kenburns = cfg.slideshow.kenburns and not prepared.is_video
         texture = Texture.from_image(
             prepared.image, srgb=True, mipmap=not prepared.is_video

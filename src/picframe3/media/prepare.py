@@ -273,7 +273,27 @@ def pair_portraits(a: Image.Image, b: Image.Image, gap: int = 12,
     canvas = Image.new("RGB", (a2.width + b2.width + gap, target_h), background)
     canvas.paste(a2, (0, 0))
     canvas.paste(b2, (a2.width + gap, 0))
+    canvas.info["picframe3_pair"] = [(0, a2.width), (a2.width + gap, canvas.width)]
     return canvas
+
+
+def _pair_columns(pair: Sequence[tuple[int, int]], source: tuple[int, int],
+                  target: tuple[int, int], fit: str) -> list[tuple[float, float]]:
+    """Where the two pictures of a merged pair end up on the screen.
+
+    Left and right edge of each, as fractions of the screen's width, so that
+    each caption can go under its own picture (issue #42).  Every layout keeps
+    the pair in the middle from side to side and differs only in how large it
+    makes it.  Empty when the pan moves them along: there is no one place then.
+    """
+    across, down = target[0] / source[0], target[1] / source[1]
+    scale = min(across, down) if fit in ("contain", "blur") else max(across, down)
+    width = source[0] * scale
+    if fit == "pan" and width > target[0] + 1:
+        return []
+    left = (target[0] - width) / 2
+    return [(max(0.0, (left + a * scale) / target[0]), min(1.0, (left + b * scale) / target[0]))
+            for a, b in pair]
 
 
 def pick_auto_fit(choices: Sequence[str], seed: str = "") -> str:
@@ -383,8 +403,10 @@ def prepare(
     if opts.kenburns_pan:
         fit = "pan"
 
+    pair: list[tuple[int, int]] = []
     if len(loaded) > 1 and fit != "mat":
         merged = pair_portraits(loaded[0], loaded[1], background=opts.background)
+        pair = merged.info["picframe3_pair"]
         loaded = [merged]
 
     # Guard against blowing up a thumbnail to fill a 4K panel.
@@ -410,6 +432,12 @@ def prepare(
     # honest answer -- which of the five paths above ran -- is otherwise
     # invisible from the outside.
     out.info["picframe3_fit"] = fit
+    if pair:
+        out.info["picframe3_columns"] = _pair_columns(pair, src.size, target, fit)
+    elif len(loaded) > 1:
+        out.info["picframe3_columns"] = [
+            (x / out.width, (x + w) / out.width)
+            for x, _y, w, _h in out.info["picframe3_windows"]]
 
     for img in loaded:
         if img is not out:

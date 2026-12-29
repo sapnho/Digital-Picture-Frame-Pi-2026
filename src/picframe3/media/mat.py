@@ -118,6 +118,9 @@ class MatStyle:
     #: Mat only when the image and the screen disagree about shape by more
     #: than this (0 = always mat, 1 = never, -1 = always).
     tolerance: float = 0.01
+    #: Two pictures: the same width of board left of, between and right of
+    #: them.  Off puts them close together in the middle.
+    spread_pairs: bool = False
 
     def resolved_style(self, rng: random.Random) -> str:
         """Pick the style for one picture.
@@ -497,6 +500,17 @@ def apply(
                                  max(1, int(im.height * factor))), Image.LANCZOS))
     total_w = sum(s.width for s in scaled) + gap * (len(scaled) - 1)
     max_h = max(s.height for s in scaled)
+
+    if style.spread_pairs and len(scaled) == 2:
+        # The same width of board in all three places.  What is seen of it
+        # ends where the inner mat begins, which reaches `edge` beyond each
+        # picture: once at the sides, twice in the middle.  The pictures keep
+        # the size they have without this.
+        edge = frame - border
+        board = (sw - sum(s.width for s in scaled) - 4 * edge) // 3
+        if board > 0:
+            gap = board + 2 * edge
+            total_w = sum(s.width for s in scaled) + gap
 
     x = (sw - total_w) // 2
     y = (sh - max_h) // 2

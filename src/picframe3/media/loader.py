@@ -48,6 +48,12 @@ class PreparedSlide:
         """How the picture was laid out: cover, contain, blur or mat."""
         return str(self.image.info.get("picframe3_fit", "")) if self.image else ""
 
+    @property
+    def columns(self) -> list[tuple[float, float]]:
+        """The left and right edge of each picture of a pair, as fractions of
+        the screen's width.  Empty for one picture, and when they move."""
+        return list(self.image.info.get("picframe3_columns", ())) if self.image else []
+
 
 class SlideLoader:
     def __init__(

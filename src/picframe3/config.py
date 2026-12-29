@@ -138,6 +138,9 @@ class ViewerConfig:
     #: Videos in the same mat as photographs (issue #27).  Off, a video
     #: plays letterboxed over the whole screen, as it always has.
     mat_videos: bool = False
+    #: Portrait pairs in a mat: the same width of board left of, between and
+    #: right of the two pictures, instead of the two close together.
+    mat_spread_pairs: bool = False
     #: Where the light on the mat comes from: ``lamp`` (a thin, sharp shadow
     #: under one lamp up and to the left), ``top_left`` (the same direction,
     #: soft, as by a window) or ``even`` (the same soft shadow on every edge).
