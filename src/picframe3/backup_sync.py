@@ -44,8 +44,10 @@ README = """This is the backup of the settings of a picframe3 picture frame ({ho
 
 There is one file for each of the last days, with the frame's settings and what
 it has learned about the pictures. The files contain the frame's passwords, so
-please do not share this folder with anybody else. The pictures are not in here:
-they are in the folder that Syncthing keeps in step with the frame.
+please do not share this folder with anybody else, and do not keep it inside your
+picture folder: every device that gets your pictures would get the passwords too.
+The pictures are not in here. They are in the folder that Syncthing keeps in step
+with the frame.
 
 To get everything back onto a new SD card:
 

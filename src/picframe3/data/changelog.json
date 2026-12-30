@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.46.1",
+   "date": "2026-12-30",
+   "items": [
+    {
+     "text": "The Backup page says to keep the Syncthing backup folder outside the picture folder (#43)",
+     "issues": [
+      43
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.46.0",
    "date": "2026-12-29",
    "items": [

@@ -643,9 +643,13 @@ send that as well:
    computers and click **Send backups to it**. The choice is greyed out until
    Syncthing is set up on the frame and a computer is paired with it.
 2. In Syncthing on that computer, accept the folder **Picture Frame backup**.
+   Put it **outside your picture folder**. Inside it, the files would travel on
+   to the frame and to every other device that gets your pictures.
 
 One file a day arrives there, and the last seven are kept. It goes to that one
-computer only, because **it contains the frame's passwords**.
+computer only, because **it contains the frame's passwords**. If Syncthing says
+that everything is up to date but no files are there, check which path the
+folder has on the computer.
 
 This is weaker than a stick. Syncthing keeps both sides the same, so a picture
 deleted on the frame is deleted on the computer too. And pictures that Syncthing

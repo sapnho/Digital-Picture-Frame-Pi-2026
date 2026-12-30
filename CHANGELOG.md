@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.46.1 (2026-12-30)
+
+- The Backup page says to keep the Syncthing backup folder outside the picture folder ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))
+
 ## 3.46.0 (2026-12-29)
 
 - Back up the settings and tags through Syncthing when the USB ports are out of reach ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))

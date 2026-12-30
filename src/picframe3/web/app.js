@@ -2267,7 +2267,9 @@ function backupSyncRows(b) {
         rows.push(`<p>${s.connected ? `One step is left: open Syncthing on ${name} and accept the
           folder “Picture Frame backup”.` : `${name} is not connected just now. When it is, accept
           the folder “Picture Frame backup” in Syncthing there, unless you have done so already.`
-          }</p>`);
+          }</p>
+          <p class="muted">Put it outside your picture folder. The files in it contain the frame’s
+            passwords, and would otherwise go to every device that gets your pictures.</p>`);
       } else {
         rows.push(`<p class="muted">${s.complete ? `${name} has everything.`
           : `${name} gets the rest when it is connected.`}</p>`);
