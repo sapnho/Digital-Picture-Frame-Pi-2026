@@ -34,7 +34,7 @@ from ..events import Action, Command
 
 try:
     from fastapi import HTTPException, Query, Request, Response
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, RedirectResponse
 except ImportError:  # pragma: no cover - optional dependency
     pass
 
@@ -47,6 +47,11 @@ PAGE_ROOT = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web_guest"
 
 #: The files the page is made of: address -> name.
 ASSETS = {PAGE: "index.html", PAGE + "/guest.js": "guest.js", PAGE + "/guest.css": "guest.css"}
+
+#: The same address as people type it: with a slash at the end, or with the
+#: capital a phone puts in front.  Without these the answer was a bare
+#: ``{"detail":"Not Found"}``, which looks like a broken frame (issue #38).
+TYPED = ("/add/", "/Add", "/Add/", "/ADD", "/ADD/")
 
 #: How long a guest's pause lasts.  A guest who pauses and goes home must not
 #: leave the owner's frame on one picture for a week.
@@ -151,6 +156,15 @@ def add_routes(api: Any, server: Any) -> None:
 
     for address, name in ASSETS.items():
         asset(address, name)
+
+    async def typed():
+        # Temporary, so that no browser remembers it; and on to the page even
+        # while that is off, because the page says so in words.
+        return RedirectResponse(PAGE, status_code=307,
+                                headers={"Cache-Control": "no-store"})
+
+    for address in TYPED:
+        api.get(address, include_in_schema=False)(typed)
 
     @api.get(PAGE + "/status")
     async def guest_status():

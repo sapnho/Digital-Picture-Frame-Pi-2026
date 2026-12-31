@@ -273,7 +273,7 @@ this. They answer 404 while the setting is off.
 
 | method | path | |
 |---|---|---|
-| GET | `/add` | the page |
+| GET | `/add` | the page. `/add/` and `/Add` lead there too |
 | GET | `/add/status` | whether the slideshow is paused, `pause_left` in seconds (`null`: no end), whether the screen is on, whether guests may control it, the largest file, the endings taken |
 | PUT | `/add/photo?name=a.jpg` | one picture or video as the request body, into the same folder and under the same limit as `/api/upload`, but without that switch. Answers `{"status", "name", "ticket"}` |
 | POST | `/add/show/{ticket}` | put that picture on the frame now. Only what was added here since the frame started has a ticket; 409 with the reason when it cannot be shown |

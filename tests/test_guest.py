@@ -80,6 +80,15 @@ def test_the_page_and_what_it_loads(client):
         assert client.get(path).status_code == 200, path
 
 
+@pytest.mark.parametrize("typed", ["/add/", "/Add", "/Add/", "/ADD", "/ADD/"])
+def test_the_address_as_people_type_it(client, config, typed):
+    """It answered {"detail":"Not Found"} with a slash at the end (issue #38)."""
+    assert "Add your photo" in client.get(typed).text
+    config.guest.enabled = False
+    page = client.get(typed)
+    assert page.status_code == 404 and "switched off" in page.text
+
+
 def test_guests_need_no_password_and_get_nothing_else(config, frame):
     config.http.auth_user, config.http.auth_password = "owner", "secret"
     api = HttpServer(frame, config.http).api

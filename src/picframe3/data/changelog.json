@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.46.2",
+   "date": "2026-12-31",
+   "items": [
+    {
+     "text": "The guest page also opens at /add/ and /Add instead of answering \"Not Found\" (#38)",
+     "issues": [
+      38
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.46.1",
    "date": "2026-12-30",
    "items": [
