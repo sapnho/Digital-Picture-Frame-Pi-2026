@@ -28,6 +28,7 @@ class _Syncthing:
             "devices": [{"deviceID": ME}, {"deviceID": MAC}]}}
         self.connected = {MAC}
         self.remote, self.need, self.answers = "valid", 0, True
+        self.foreign = 0
         self.writes = []
 
     def __call__(self, *_a, **_k):
@@ -44,7 +45,8 @@ class _Syncthing:
             {"deviceID": k, "name": v} for k, v in self.devices.items()]
         return {
             "system/status": {"myID": ME}, "config/devices": devices,
-            "config/folders": folders, "db/status": {},
+            "config/folders": folders,
+            "db/status": {"localFiles": 2, "globalFiles": 2 + self.foreign},
             "config": {"devices": devices, "folders": folders},
             "system/connections": {"connections": {d: {"connected": True}
                                                    for d in self.connected}},
@@ -221,6 +223,76 @@ def test_the_step_on_the_computer_is_asked_for(running, syncthing):
     syncthing.remote, syncthing.need = "valid", 500
     status = running.backups.sync.status()
     assert (status["accepted"], status["complete"]) == (True, False)
+
+
+def _look(app) -> dict:
+    app.backups.sync._look_at = 0.0
+    app.backups.look()
+    app.backups.sync._looking.join(5)
+    return app.backups.sync.status()
+
+
+def test_a_folder_that_was_full_already_is_said(running, syncthing):
+    """Accepted with ~/Pictures: 1.4 TB were scanned, and Syncthing said 100 %."""
+    running.backups.sync.use(MAC)
+    _wait(running.backups)
+    syncthing.foreign = 3
+    assert _look(running)["foreign"] == 0, "a .DS_Store is not a mistake"
+    assert running.backups.alert() is False
+    syncthing.foreign = 90_000
+    status = _look(running)
+    assert (status["foreign"], status["complete"]) == (90_000, True)
+    assert running.backups.alert() is True
+    syncthing.connected.clear()
+    syncthing.remote = "unknown"
+    assert running.backups.sync.status()["foreign"] == 90_000, "switched off is not put right"
+
+
+def test_taking_the_folder_out_on_the_computer_ends_the_warning(running, syncthing):
+    """Syncthing keeps counting the files until the folder is accepted again."""
+    running.backups.sync.use(MAC)
+    _wait(running.backups)
+    syncthing.foreign = 90_000
+    assert _look(running)["foreign"]
+    syncthing.remote = "notSharing"
+    status = running.backups.sync.status()
+    assert (status["foreign"], status["accepted"]) == (0, False), "the steps are shown again"
+    assert status["folder_id"] == syncthing.outbox["id"]
+    assert running.backups.alert() is False
+
+
+@pytest.mark.parametrize("folder", ["", "Backups/frame"])
+def test_backup_files_among_the_shared_pictures_are_found(running, frame, folder):
+    """They hold passwords, and every device that gets the pictures gets them."""
+    running.backups.sync.use(MAC)
+    _wait(running.backups)
+    hidden = frame.pictures / ".stversions"
+    hidden.mkdir()
+    (hidden / "frame-2026-12-30.zip").write_bytes(b"x")
+    assert _look(running)["in_pictures"] is None, "Syncthing's own copy goes away by itself"
+    (frame.pictures / folder).mkdir(parents=True, exist_ok=True)
+    stray = frame.pictures / folder / "frame-2026-12-31.zip"
+    stray.write_bytes(b"x")
+    assert _look(running)["in_pictures"] == folder
+    assert running.backups.alert() is True
+    stray.unlink()
+    assert running.backups.sync.status()["in_pictures"] is None, "at once, not in an hour"
+    assert running.backups.alert() is False
+
+
+def test_the_look_is_not_repeated_every_few_seconds(running, syncthing):
+    running.backups.sync.look()
+    assert running.backups.sync._looking is None, "not when nothing is sent"
+    running.backups.sync.use(MAC)
+    _wait(running.backups)
+    _look(running)
+    first = running.backups.sync._looking
+    running.backups.look()
+    assert running.backups.sync._looking is first
+    running.backups.sync._accepted = False
+    running.backups.sync.status()
+    soon = running.backups.sync._look_at - time.monotonic()
+    assert soon <= backup_sync.LOOK_AFTER_ACCEPTING, "but soon after it was accepted"
 
 
 def test_a_computer_that_is_not_paired_any_more_is_said(running, syncthing):

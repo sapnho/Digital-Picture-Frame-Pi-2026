@@ -2263,13 +2263,32 @@ function backupSyncRows(b) {
       rows.push(`<p><strong>Writing today’s file…</strong></p>`);
     } else if (s.last) {
       rows.push(`<p><strong>Last backup: ${escapeHtml(s.last.when)}</strong>, for ${name}</p>`);
-      if (!s.accepted) {
-        rows.push(`<p>${s.connected ? `One step is left: open Syncthing on ${name} and accept the
-          folder “Picture Frame backup”.` : `${name} is not connected just now. When it is, accept
-          the folder “Picture Frame backup” in Syncthing there, unless you have done so already.`
-          }</p>
-          <p class="muted">Put it outside your picture folder. The files in it contain the frame’s
-            passwords, and would otherwise go to every device that gets your pictures.</p>`);
+      if (s.foreign || s.in_pictures !== null) {
+        rows.push(backupWrongFolder(s, name));
+      } else if (!s.accepted) {
+        rows.push(`<p>${s.connected ? `<strong>Not finished yet.</strong> ${name} still has to
+          accept the folder:` : `${name} is not connected just now. When it is, accept the folder
+          there, unless you have done so already:`}</p>
+          <ol class="steps">
+            <li>Open Syncthing on ${name}. It says that this frame wants to share the folder
+              “Picture Frame backup”. Click <strong>Add</strong>.
+              <p class="muted">It does not say so? Click <strong>Add Folder</strong>, enter the
+                <strong>Folder ID</strong> <code>${escapeHtml(s.folder_id)}</code>, and tick this
+                frame under <strong>Sharing</strong>.</p></li>
+            <li>Under <strong>General</strong>, change the <strong>Folder Path</strong> to a
+              <strong>new, empty folder</strong>, for example
+              <code>~/Picture Frame Backup</code>.
+              <p class="sync-error"><strong>Do not choose your Pictures folder itself</strong>,
+                or any other folder that has files in it. Syncthing would go through all of them,
+                which can take hours. A new folder inside Pictures is fine.</p></li>
+            <li>Under <strong>Advanced</strong>, set the <strong>Folder Type</strong> to
+              <strong>Receive Only</strong>.</li>
+            <li>Click <strong>Save</strong>. After a minute the new folder has a
+              <code>frame-….zip</code> in it.</li>
+          </ol>
+          <p class="muted">Keep the new folder out of the folder that you share with the frame.
+            The zip contains the frame’s passwords, and would go to every device that gets your
+            pictures.</p>`);
       } else {
         rows.push(`<p class="muted">${s.complete ? `${name} has everything.`
           : `${name} gets the rest when it is connected.`}</p>`);
@@ -2292,6 +2311,34 @@ function backupSyncRows(b) {
   rows.push(`<p class="muted">The file contains the frame’s passwords, so choose a computer of your
     own. A picture deleted on the frame is deleted there too. Only a USB stick keeps it.</p>`);
   return rows.join("");
+}
+
+/* Accepted with a folder that is full already, or inside the shared pictures.
+   Syncthing itself says "up to date" in both cases. */
+function backupWrongFolder(s, name) {
+  const where = s.in_pictures ? `, in “${escapeHtml(s.in_pictures)}”` : "";
+  const said = [];
+  if (s.foreign) {
+    said.push(`<p class="sync-error"><strong>Wrong folder on ${name}.</strong> There are ${
+      countOf(s.foreign, "file or folder", "files and folders")} in it that are not from this
+      frame. The backup needs a new, empty folder of its own.</p>
+      <p class="sync-error"><strong>Do not click “Override Changes”</strong> in Syncthing on this
+        frame. It would delete those files on ${name}.</p>`);
+  }
+  if (s.in_pictures !== null) {
+    said.push(`<p class="sync-error"><strong>The backup is among your shared
+      pictures</strong>${where}. It contains the frame’s passwords, and every device that gets
+      your pictures gets them too.</p>`);
+  }
+  return `${said.join("")}
+    <p>To put it right:</p>
+    <ol class="steps">
+      <li>Open Syncthing on ${name} and open the folder “Picture Frame backup”. Click
+        <strong>Edit</strong>, then <strong>Remove</strong>. This deletes no files.</li>
+      ${s.in_pictures === null ? "" : `<li>Delete the <code>frame-….zip</code> files from your
+        shared pictures${where}.</li>`}
+      <li>Come back to this page. It then shows how to add the folder again.</li>
+    </ol>`;
 }
 
 function backupFileRows(b) {

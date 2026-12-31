@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.47.0 (2026-12-31)
+
+- The Backup page explains step by step how to accept the Syncthing backup folder, and says so when it is in the wrong place ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))
+
 ## 3.46.3 (2026-12-31)
 
 - Previous, Pause and Next are always on the guest page when guests may control the slideshow ([#38](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/38))

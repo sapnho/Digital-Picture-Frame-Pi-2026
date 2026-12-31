@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.47.0",
+   "date": "2026-12-31",
+   "items": [
+    {
+     "text": "The Backup page explains step by step how to accept the Syncthing backup folder, and says so when it is in the wrong place (#43)",
+     "issues": [
+      43
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.46.3",
    "date": "2026-12-31",
    "items": [

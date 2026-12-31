@@ -1329,6 +1329,7 @@ class Backups:
             self._present = present
         if not self.busy() and self.sync.due():
             self.sync.start()
+        self.sync.look()
         if (not present or self.busy() or not self.switched_on()
                 or time.monotonic() < self._not_before):
             return

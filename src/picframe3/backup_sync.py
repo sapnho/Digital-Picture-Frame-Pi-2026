@@ -16,6 +16,11 @@ folder of its own and has Syncthing send it to a computer.
 
 It is weaker than a stick in one way: Syncthing keeps both sides the same, so a
 picture deleted on the frame is deleted on the computer as well.
+
+Two mistakes are easy to make on the computer, and Syncthing reports neither:
+accepting the folder with the path of a folder that is full already, and putting
+it inside the folder that is shared with the frame.  See :func:`foreign_items`
+and :func:`strays`.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import threading
 import time
 import urllib.parse
 from typing import Any
@@ -37,6 +43,15 @@ OUTBOX = "~/.local/share/picframe3/backup-outbox"
 #: never picks up half of one.
 WORKSHOP = "~/.local/share/picframe3/backup-work"
 
+#: More than this in the shared folder that the frame did not put there, and it
+#: is not an empty folder on the computer.  A few are normal: ``.DS_Store``, or
+#: Syncthing's own copy of a file after a conflict.
+FOREIGN_MAX = 10
+#: How often a frame whose page nobody looks at checks for the two mistakes.
+LOOK_EVERY = 3600.0
+#: The files reach the frame a little after the folder was accepted.
+LOOK_AFTER_ACCEPTING = 90.0
+
 STATE = "backup_sync"
 STATE_LAST = "backup_sync_last"
 
@@ -44,8 +59,9 @@ README = """This is the backup of the settings of a picframe3 picture frame ({ho
 
 There is one file for each of the last days, with the frame's settings and what
 it has learned about the pictures. The files contain the frame's passwords, so
-please do not share this folder with anybody else, and do not keep it inside your
-picture folder: every device that gets your pictures would get the passwords too.
+please do not share this folder with anybody else, and keep it out of the folder
+that you share with the frame: every device that gets your pictures would get the
+passwords too.
 The pictures are not in here. They are in the folder that Syncthing keeps in step
 with the frame.
 
@@ -116,6 +132,37 @@ def arrival(client: sync.Client, frame_id: str, device_id: str) -> dict[str, Any
             and float(state.get("completion") or 0) >= 100}
 
 
+def foreign_items(client: sync.Client, frame_id: str) -> int:
+    """How much is in the shared folder that did not come from this frame.
+
+    The frame only sends, so everything beyond its own few files was in the
+    folder on the computer before.  Syncthing calls that "100 % complete".  A
+    computer that only receives keeps its files to itself, so there the mistake
+    cannot be seen from here; it costs a long scan and nothing else.
+    """
+    query = urllib.parse.urlencode({"folder": folder_id(frame_id)})
+    state = client.get(f"/rest/db/status?{query}") or {}
+
+    def count(side: str) -> int:
+        return sum(int(state.get(side + kind) or 0) for kind in ("Files", "Directories"))
+
+    return max(0, count("global") - count("local"))
+
+
+def strays(root: str) -> str:
+    """A backup file among the shared pictures, or "".
+
+    It gets there when the folder on the computer is inside the one that is
+    shared with the frame.  Hidden folders are Syncthing's own.
+    """
+    for folder, folders, names in os.walk(root):
+        folders[:] = sorted(n for n in folders if not n.startswith("."))
+        for name in names:
+            if backup.zip_day(name):
+                return os.path.join(folder, name)
+    return ""
+
+
 def write_outbox(config: Config, *, now: float | None = None) -> str:
     """Today's zip into the outbox, and only the last few days kept there."""
     stamp = time.time() if now is None else now
@@ -180,6 +227,12 @@ class SyncBackup:
         self.app = backups.app
         self.error = ""
         self._not_before = time.monotonic() + backup.SETTLE_SECONDS
+        #: The two mistakes on the computer, as last seen.
+        self._foreign = 0
+        self._stray = ""
+        self._accepted = False
+        self._look_at = self._not_before
+        self._looking: threading.Thread | None = None
 
     # -- what is known -----------------------------------------------------
     def _state(self) -> dict[str, Any]:
@@ -201,7 +254,7 @@ class SyncBackup:
         if not self.switched_on():
             return False
         at = self.last().get("at")
-        return bool(self.error or (at and time.time() - float(at) > backup.STALE_AFTER))
+        return bool(self.error or self._foreign or self._stray_folder() is not None or (at and time.time() - float(at) > backup.STALE_AFTER))
 
     def status(self) -> dict[str, Any]:
         """What the page shows; ``needs`` says why the choice is greyed out."""
@@ -210,6 +263,7 @@ class SyncBackup:
             "on": self.switched_on(), "device": self.device(), "device_name": "",
             "needs": "", "devices": [], "error": self.error, "warnings": [],
             "accepted": True, "complete": False, "connected": False, "last": None,
+            "folder_id": "", "foreign": 0, "in_pictures": None,
         }
         last = self.last()
         if last.get("at"):
@@ -238,14 +292,56 @@ class SyncBackup:
         if chosen:
             out["device_name"], out["warnings"] = chosen["name"], chosen["warnings"]
             out["connected"] = chosen["connected"]
+            out["folder_id"] = folder_id(self.backups.frame_id())
             with contextlib.suppress(sync.SyncError):
-                out.update(arrival(client, self.backups.frame_id(), out["device"]))
+                self._look_at_folder(client, out)
+            out["foreign"], out["in_pictures"] = self._foreign, self._stray_folder()
         elif out["on"]:
             out["error"] = ("The computer that got the backups is not paired with this frame "
                             "any more. Choose one again.")
         return out
 
+    def _look_at_folder(self, client: sync.Client, out: dict[str, Any]) -> None:
+        frame_id = self.backups.frame_id()
+        out.update(arrival(client, frame_id, out["device"]))
+        # Taken out of Syncthing on the computer: its files stay in the count
+        # until the folder is accepted again, but the mistake is undone.
+        taken_out = out["connected"] and not out["accepted"]
+        found = 0 if taken_out else foreign_items(client, frame_id)
+        self._foreign = found if found > FOREIGN_MAX else 0
+        if out["accepted"] and not self._accepted:
+            self._look_at = min(self._look_at, time.monotonic() + LOOK_AFTER_ACCEPTING)
+        self._accepted = out["accepted"]
+
+    def _stray_folder(self) -> str | None:
+        """Where among the pictures the backup files are: "" is the top, None nowhere."""
+        if not self._stray or not os.path.exists(self._stray):
+            return None
+        root = os.path.abspath(sync.folder_path(self.app.config))
+        folder = os.path.relpath(os.path.dirname(self._stray), root)
+        return "" if folder == "." else folder
+
     # -- doing something ---------------------------------------------------
+    def look(self) -> None:
+        """Now and then: was one of the two mistakes made on the computer?"""
+        if not self.switched_on() or not self.app.config.sync.enabled \
+                or time.monotonic() < self._look_at \
+                or (self._looking is not None and self._looking.is_alive()):
+            return
+        self._look_at = time.monotonic() + LOOK_EVERY
+        self._looking = threading.Thread(target=self._look, daemon=True,
+                                         name="picframe3-backup-look")
+        self._looking.start()
+
+    def _look(self) -> None:
+        with contextlib.suppress(OSError, AttributeError):
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+        found = strays(os.path.abspath(sync.folder_path(self.app.config)))
+        if found and found != self._stray:
+            _log.warning("a backup file with passwords is among the shared pictures: %s", found)
+        self._stray = found
+        self.status()                     # counts what is in the folder as well
+
     def due(self) -> bool:
         if not self.switched_on() or not self.app.config.sync.enabled \
                 or time.monotonic() < self._not_before:
@@ -274,7 +370,7 @@ class SyncBackup:
 
     def stop_using(self) -> None:
         self.app.library.set_state(STATE, {"device": ""})
-        self.error = ""
+        self.error, self._foreign, self._stray, self._accepted = "", 0, "", False
         try:
             drop_folder(self._client(), self.backups.frame_id())
         except sync.SyncError as exc:

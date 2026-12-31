@@ -642,14 +642,51 @@ send that as well:
 1. Under **Settings → Backup → Through Syncthing**, choose one of the paired
    computers and click **Send backups to it**. The choice is greyed out until
    Syncthing is set up on the frame and a computer is paired with it.
-2. In Syncthing on that computer, accept the folder **Picture Frame backup**.
-   Put it **outside your picture folder**. Inside it, the files would travel on
-   to the frame and to every other device that gets your pictures.
+2. Open Syncthing on that computer. It says that the frame wants to share the
+   folder **Picture Frame backup**. Click **Add**.
+3. Under **General**, change the **Folder Path** to a **new, empty folder**, for
+   example `~/Picture Frame Backup`. Syncthing creates it.
+4. Under **Advanced**, set the **Folder Type** to **Receive Only**, so that the
+   computer never sends anything back.
+5. Click **Save**. After a minute the new folder has a `frame-….zip` and a
+   `README.txt` in it.
+
+> **Do not choose your Pictures folder itself**, or any other folder that has
+> files in it. Syncthing would treat everything in there as part of the backup
+> and go through all of it, which can take hours. A new folder inside Pictures
+> is fine.
+>
+> Keep the new folder **out of the folder that you share with the frame**. The
+> files would travel on to the frame and to every other device that gets your
+> pictures, and **they contain the frame's passwords**.
 
 One file a day arrives there, and the last seven are kept. It goes to that one
-computer only, because **it contains the frame's passwords**. If Syncthing says
-that everything is up to date but no files are there, check which path the
-folder has on the computer.
+computer only.
+
+**If you chose the wrong folder**, the Backup page says so and shows how to put
+it right, and **Backup** in the list of settings gets a mark. The frame notices
+when the folder on the computer was full already, and when the backup files turn
+up among the shared pictures. It cannot see a full folder that is set to
+**Receive Only**. That one costs a long scan, but nothing in it is at risk.
+
+The path of an existing folder cannot be changed, so take the folder out and add
+it again:
+
+1. Open **Picture Frame backup** in Syncthing on the computer and note its
+   **Folder ID** (`picframe3-backup-…`). Click **Edit**, then **Remove**. This
+   deletes no files.
+2. Click **Add Folder**. Enter the same Folder ID and the new path, tick the
+   frame under **Sharing**, and set **Receive Only** under **Advanced**. The
+   frame's offer does not come back by itself.
+3. If the backup was among the shared pictures, delete the `frame-….zip` files
+   that are left there.
+
+Until that is done, do not click **Override Changes** in Syncthing on the frame.
+It would delete everything in the wrongly chosen folder that is not on the
+frame.
+
+If Syncthing says that everything is up to date but no files are there, check
+which path the folder has on the computer.
 
 This is weaker than a stick. Syncthing keeps both sides the same, so a picture
 deleted on the frame is deleted on the computer too. And pictures that Syncthing

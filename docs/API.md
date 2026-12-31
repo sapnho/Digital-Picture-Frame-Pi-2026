@@ -300,6 +300,10 @@ the address and the QR code as SVG, `GET /api/guest/card` the card to print.
 `sync` in the status has `needs` (`syncthing`, `answer`, `device`, or empty when
 it can be used), the `devices` to choose from with what each would be missing,
 and whether the chosen one has `accepted` the folder and is `complete`.
+`foreign` counts what is in the folder on that computer that did not come from
+the frame (0 up to a handful), and `in_pictures` is the folder among the shared
+pictures where the backup files were found, or `null`: both mean that the folder
+was accepted in the wrong place. `folder_id` is what to enter to add it by hand.
 
 The `POST`s answer 409 with the reason in `detail` when there is no stick, it
 cannot be written, or the frame is still busy. There is no download:
