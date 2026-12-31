@@ -9,6 +9,13 @@ not say how to keep it, because a phone that cannot draw HEIC needs a button
 instead, and because two portraits side by side fit on one page and so need
 only one code.
 
+**The page asks for no password, even when the rest of the web interface
+does.**  Whoever scans the code is looking at the picture already.  What keeps
+the rest of the library shut is the link: a random word instead of the
+picture's number, good for the pictures on the frame at that moment and for an
+hour after they have gone (:class:`SaveLinks`).  Numbers can be counted
+through; words cannot.
+
 And the other way round (issue #38): the code to print and put beside the
 frame, which opens the page where a guest adds a photograph.  That page is in
 :mod:`picframe3.control.guest`; the code, its address and the card are here.
@@ -19,9 +26,12 @@ from __future__ import annotations
 import html
 import ipaddress
 import os
-import re
+import secrets
 import socket
-from collections.abc import Sequence
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 #: Where the page lives.  Short on purpose: every character makes the code
@@ -31,8 +41,12 @@ PAGE_PATH = "/save"
 #: Where guests add a photograph.
 GUEST_PATH = "/add"
 
-#: One picture, or the two of a portrait pair: ``12`` or ``12-34``.
-_IDS = re.compile(r"[0-9]{1,12}(?:-[0-9]{1,12})?")
+#: How long a link still works once its picture has left the frame, or the
+#: slideshow has gone on: time to walk off, sit down and save it.
+LINK_SECONDS = 3600.0
+
+#: How many links a running frame remembers.
+KEEP_LINKS = 500
 
 
 def lan_address(host: str = "") -> str:
@@ -63,22 +77,59 @@ def lan_address(host: str = "") -> str:
     return f"[{text}]" if address.version == 6 else text
 
 
-def page_url(http_config: Any, ids: Sequence[int]) -> str:
+class SaveLinks:
+    """The words in the codes, and the pictures each of them opens.
+
+    Kept in memory only, so a restart ends them all.  A word stands for files
+    and not for ids: ids are handed out again after a reindex, and a link
+    without a password must never come to mean another picture.
+
+    The frame asks for words from its own loop and the web server looks them
+    up from another thread, hence the lock.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        #: word -> (paths, when it stops working), the longest unused first.
+        self._links: OrderedDict[str, tuple[tuple[str, ...], float]] = OrderedDict()
+
+    def word(self, paths: Sequence[str]) -> str:
+        """The word for these pictures, good for another hour from now.
+
+        The same one for as long as it lasts, so that the code on the screen
+        does not change under the camera that is reading it.
+        """
+        wanted = tuple(paths)
+        now = self._clock()
+        with self._lock:
+            for old in [w for w, (_, until) in self._links.items() if until <= now]:
+                del self._links[old]
+            word = next((w for w, (held, _) in self._links.items() if held == wanted), "")
+            # 72 bits: far beyond guessing in an hour, and short enough that
+            # the code does not get denser.
+            word = word or secrets.token_urlsafe(9)
+            self._links[word] = (wanted, now + LINK_SECONDS)
+            self._links.move_to_end(word)
+            while len(self._links) > KEEP_LINKS:
+                self._links.popitem(last=False)
+        return word
+
+    def paths(self, word: str) -> tuple[str, ...]:
+        """What a word opens; nothing if it has run out or never was one."""
+        with self._lock:
+            paths, until = self._links.get(word, ((), 0.0))
+            return paths if self._clock() < until else ()
+
+
+def page_url(http_config: Any, word: str) -> str:
     """The link in the code, or "" when no phone could follow it."""
-    if not http_config.enabled or not ids:
+    if not http_config.enabled or not word:
         return ""
     address = lan_address(http_config.host)
     if not address:
         return ""
-    return (f"http://{address}:{http_config.port}{PAGE_PATH}/"
-            + "-".join(str(int(i)) for i in ids[:2]))
-
-
-def parse_ids(text: str) -> list[int]:
-    """The picture ids in a page address; empty if it is not one of ours."""
-    if not _IDS.fullmatch(text or ""):
-        return []
-    return list(dict.fromkeys(int(part) for part in text.split("-")))
+    return f"http://{address}:{http_config.port}{PAGE_PATH}/{word}"
 
 
 _STYLE = """
@@ -105,33 +156,34 @@ _OTHER_HINT = ("This browser cannot show the original, only a small preview. "
                "Download the original to save it.")
 
 
-def _figure(record: Any) -> str:
-    base = f"/api/library/photo/{int(record.id)}"
-    # Ids are handed out again after a reindex, so the address names the file
-    # as well: see thumbUrl() in app.js for the day this went wrong.
-    version = int(getattr(record, "mtime", 0) or 0)
+def _figure(base: str, record: Any) -> str:
     name = html.escape(os.path.basename(record.path), quote=True)
     button = f'<a href="{base}/file?download=1">Download original</a>'
     if record.is_video:
         return (f'<figure><video controls playsinline preload="metadata" '
-                f'src="{base}/file?v={version}"></video>'
+                f'src="{base}/file"></video>'
                 f"<figcaption><p>{_VIDEO_HINT}</p>{button}</figcaption></figure>")
     # Chrome cannot draw HEIC, and no phone draws every TIFF.  The thumbnail is
     # a JPEG, so it stands in -- and the words change, because pressing and
     # holding would then save the small one.
-    fallback = (f"this.onerror=null;this.src='{base}/thumb?v={version}';"
+    fallback = (f"this.onerror=null;this.src='{base}/thumb';"
                 "this.closest('figure').className='cannot-show'")
-    return (f'<figure><img src="{base}/file?v={version}" alt="{name}" '
+    return (f'<figure><img src="{base}/file" alt="{name}" '
             f'onerror="{fallback}">'
             '<figcaption><p class="hold">Press and hold the picture to save it.</p>'
             f'<p class="other">{_OTHER_HINT}</p>{button}</figcaption></figure>')
 
 
-def page(records: Sequence[Any]) -> str:
-    """The page behind the code, or a sentence saying the picture has gone."""
-    body = "".join(_figure(r) for r in records) or (
-        "<p>This picture is no longer on the frame. "
-        "Pause the frame again and scan the new code.</p>")
+def page(word: str, records: Mapping[int, Any]) -> str:
+    """The page behind the code, or a sentence saying the link has run out.
+
+    ``records`` are the pictures by their place in the link, 1 or 2: of a pair
+    the other one keeps its address when one has been removed.
+    """
+    base = f"{PAGE_PATH}/{html.escape(word, quote=True)}"
+    body = "".join(_figure(f"{base}/{n}", r) for n, r in records.items()) or (
+        "<p>This link no longer works. "
+        "Pause the frame on the picture again and scan the new code.</p>")
     title = "Save this picture" if len(records) < 2 else "Save these pictures"
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'

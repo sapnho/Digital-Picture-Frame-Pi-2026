@@ -21,14 +21,13 @@ def test_a_frame_that_only_talks_to_itself_has_no_address_for_a_phone():
 
 def test_a_chosen_address_is_the_one_in_the_code():
     config = HttpConfig(host="192.168.1.20", port=9001)
-    assert phone.page_url(config, [12]) == "http://192.168.1.20:9001/save/12"
-    assert phone.page_url(config, [12, 34]) == "http://192.168.1.20:9001/save/12-34"
-    assert phone.page_url(HttpConfig(host="fd00::5"), [1]) == "http://[fd00::5]:9000/save/1"
+    assert phone.page_url(config, "Ab-9") == "http://192.168.1.20:9001/save/Ab-9"
+    assert phone.page_url(HttpConfig(host="fd00::5"), "x") == "http://[fd00::5]:9000/save/x"
 
 
 def test_no_link_without_a_web_interface_a_picture_or_a_network(monkeypatch):
-    assert phone.page_url(HttpConfig(enabled=False, host="192.168.1.20"), [1]) == ""
-    assert phone.page_url(HttpConfig(host="192.168.1.20"), []) == ""
+    assert phone.page_url(HttpConfig(enabled=False, host="192.168.1.20"), "x") == ""
+    assert phone.page_url(HttpConfig(host="192.168.1.20"), "") == ""
 
     class NoRoute:
         def __init__(self, *a):
@@ -44,18 +43,37 @@ def test_no_link_without_a_web_interface_a_picture_or_a_network(monkeypatch):
             raise OSError("Network is unreachable")
 
     monkeypatch.setattr(phone.socket, "socket", NoRoute)
-    assert phone.page_url(HttpConfig(), [1]) == ""
+    assert phone.page_url(HttpConfig(), "x") == ""
 
 
-@pytest.mark.parametrize("text", ["", "a", "1-", "-1", "1-2-3", "1/2", "../1", "1" * 40, "٣"])
-def test_only_our_own_page_addresses_are_read(text):
-    assert phone.parse_ids(text) == []
+# -- the links -------------------------------------------------------------
+
+def test_a_link_lasts_an_hour_after_the_picture_was_last_up():
+    now = [100.0]
+    links = phone.SaveLinks(clock=lambda: now[0])
+    word = links.word(["/p/a.jpg"])
+    now[0] += 3000                                # still on the frame
+    assert links.word(["/p/a.jpg"]) == word
+    now[0] += 3599
+    assert links.paths(word) == ("/p/a.jpg",)
+    now[0] += 1
+    assert links.paths(word) == ()
+    assert links.word(["/p/a.jpg"]) != word       # and it does not come back
 
 
-def test_page_addresses_are_read_back():
-    assert phone.parse_ids("12") == [12]
-    assert phone.parse_ids("12-34") == [12, 34]
-    assert phone.parse_ids("12-12") == [12]
+def test_every_picture_has_a_word_of_its_own_and_nothing_else_opens():
+    links = phone.SaveLinks()
+    words = {links.word([f"/p/{i}.jpg"]) for i in range(50)}
+    assert len(words) == 50 and min(map(len, words)) >= 12
+    assert links.paths("") == links.paths("1") == links.paths("/p/1.jpg") == ()
+
+
+def test_only_so_many_links_are_remembered():
+    links = phone.SaveLinks()
+    first = links.word(["/p/first.jpg"])
+    for i in range(phone.KEEP_LINKS):
+        last = links.word([f"/p/{i}.jpg"])
+    assert links.paths(first) == () and links.paths(last)
 
 
 # -- the code on the screen ------------------------------------------------
@@ -122,6 +140,19 @@ def _shown(frame):
     return frame.renderer.overlays.get("pause_qr")
 
 
+def _word(frame):
+    """What the code on the screen says, after the last slash."""
+    return frame._qr_drawn[0].rsplit("/", 1)[1]
+
+
+def _scan(frame, *pictures):
+    """Pause on these pictures and read the code: the address of the page."""
+    frame.current = list(pictures) or frame.current
+    frame.paused = True
+    frame._tick_overlays(1.0)
+    return "/save/" + _word(frame)
+
+
 def test_the_code_is_there_only_while_paused(frame):
     frame._tick_overlays(1.0)
     assert _shown(frame) is None
@@ -154,7 +185,7 @@ def test_it_is_drawn_once_and_again_for_another_picture(frame):
     assert frame.renderer.drawn == 2
     assert _shown(frame).image.tobytes() != before
     a, b = frame.current
-    assert frame._qr_drawn[0].endswith(f"/save/{a.id}-{b.id}")
+    assert frame.save_links.paths(_word(frame)) == (a.path, b.path)
 
 
 def test_it_stays_clear_of_the_caption(frame):
@@ -205,60 +236,123 @@ def client(frame):
 
 
 def test_the_page_shows_the_picture_and_how_to_keep_it(client, frame):
-    record = frame.current[0]
-    reply = client.get(f"/save/{record.id}")
+    page = _scan(frame)
+    reply = client.get(page)
     assert reply.status_code == 200
     assert reply.headers["content-type"].startswith("text/html")
     assert reply.headers["cache-control"] == "no-store"
-    assert f'src="/api/library/photo/{record.id}/file?v=' in reply.text
+    assert f'src="{page}/1/file"' in reply.text
     assert "Press and hold" in reply.text
+    assert "/api/" not in reply.text              # those want the password
 
 
 def test_a_pair_is_two_pictures_on_one_page(client, frame):
     a, b = frame.pictures[:2]
-    text = client.get(f"/save/{a.id}-{b.id}").text
+    page = _scan(frame, a, b)
+    text = client.get(page).text
     assert text.count("<figure>") == 2
-    assert text.index(f"photo/{a.id}/") < text.index(f"photo/{b.id}/")
+    assert text.index(f"{page}/1/") < text.index(f"{page}/2/")
+    for number, record in ((1, a), (2, b)):
+        with open(record.path, "rb") as fh:
+            assert client.get(f"{page}/{number}/file").content == fh.read()
 
 
-def test_a_picture_that_has_gone_says_so(client, frame):
-    for address in ("/save/999999", "/save/nonsense"):
+def test_one_of_a_pair_that_has_gone_leaves_the_other_where_it_was(client, frame):
+    a, b = frame.pictures[:2]
+    page = _scan(frame, a, b)
+    os.remove(a.path)
+    text = client.get(page).text
+    assert text.count("<figure>") == 1 and f"{page}/2/file" in text
+    assert client.get(f"{page}/1/file").status_code == 404
+    assert client.get(f"{page}/2/file").status_code == 200
+
+
+def test_a_link_that_leads_nowhere_says_so(client, frame):
+    _scan(frame)
+    for address in ("/save/999999", "/save/nonsense", f"/save/{frame.current[0].id}"):
         reply = client.get(address)
         assert reply.status_code == 404
-        assert "no longer on the frame" in reply.text
+        assert "no longer works" in reply.text
 
 
 def test_a_video_gets_a_player_and_its_own_words():
-    clip = SimpleNamespace(id=5, path="/p/clip.mp4", is_video=True, mtime=7.5)
-    text = phone.page([clip])
+    clip = SimpleNamespace(path="/p/clip.mp4", is_video=True)
+    text = phone.page("w", {1: clip})
     assert "<video" in text and "Save Video" in text and "Press and hold" not in text
 
 
-def test_a_file_name_cannot_write_into_the_page():
-    nasty = SimpleNamespace(id=5, path='/p/"><script>x</script>.jpg', is_video=False, mtime=1)
-    assert "<script" not in phone.page([nasty])
+def test_nothing_from_outside_can_write_into_the_page():
+    nasty = SimpleNamespace(path='/p/"><script>x</script>.jpg', is_video=False)
+    assert "<script" not in phone.page('"><script>', {1: nasty})
 
 
-def test_download_sends_the_original_under_its_own_name(client, frame):
+@pytest.mark.parametrize("which", ["library", "link"])
+def test_download_sends_the_original_under_its_own_name(client, frame, which):
     record = frame.current[0]
-    shown = client.get(f"/api/library/photo/{record.id}/file")
+    address = (f"/api/library/photo/{record.id}/file" if which == "library"
+               else _scan(frame) + "/1/file")
+    shown = client.get(address)
     assert "content-disposition" not in shown.headers
-    saved = client.get(f"/api/library/photo/{record.id}/file?download=1")
+    saved = client.get(address + "?download=1")
     assert saved.headers["content-disposition"].startswith("attachment")
     assert os.path.basename(record.path) in saved.headers["content-disposition"]
     with open(record.path, "rb") as fh:
         assert saved.content == shown.content == fh.read()
 
 
-def test_a_password_covers_the_page_too(frame):
+# -- with a password on the web interface ------------------------------------
+
+@pytest.fixture
+def locked(frame):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
     from picframe3.control.http import HttpServer
 
     frame.config.http.auth_user, frame.config.http.auth_password = "w", "secret"
-    client = TestClient(HttpServer(frame, frame.config.http).api,
-                        base_url="http://192.168.1.20:9000")
-    address = f"/save/{frame.current[0].id}"
-    assert client.get(address).status_code == 401
-    assert client.get(address, auth=("w", "secret")).status_code == 200
+    return TestClient(HttpServer(frame, frame.config.http).api,
+                      base_url="http://192.168.1.20:9000")
+
+
+def test_whoever_scans_the_code_needs_no_password(locked, frame):
+    page = _scan(frame)
+    for address in (page, page + "/1/file", page + "/1/file?download=1", page + "/1/thumb"):
+        assert locked.get(address).status_code == 200, address
+
+
+def test_the_link_opens_that_picture_and_nothing_else(locked, frame):
+    page = _scan(frame)
+    for number in (0, 2, 3, -1, frame.pictures[2].id + 10):
+        assert locked.get(f"{page}/{number}/file").status_code == 404
+        assert locked.get(f"{page}/{number}/thumb").status_code == 404
+    for record in frame.pictures:                 # counting through the numbers
+        assert locked.get(f"/save/{record.id}").status_code == 404
+        assert locked.get(f"/save/{record.id}/1/file").status_code == 404
+        assert locked.get(f"/api/library/photo/{record.id}/file").status_code == 401
+        assert locked.get(f"/api/library/photo/{record.id}/thumb").status_code == 401
+    for address in ("/api/state", "/api/config", "/api/library/photos"):
+        assert locked.get(address).status_code == 401, address
+
+
+def test_the_link_still_works_when_the_slideshow_has_gone_on(locked, frame):
+    first = frame.current[0]
+    page = _scan(frame)
+    frame.paused = False
+    frame.current = frame.pictures[1:2]
+    frame._tick_overlays(2.0)
+    with open(first.path, "rb") as fh:
+        assert locked.get(page + "/1/file").content == fh.read()
+
+
+def test_switching_the_code_off_shuts_the_links(locked, frame):
+    page = _scan(frame)
+    frame.config.viewer.pause_qr = False
+    assert locked.get(page).status_code == 404
+    assert locked.get(page + "/1/file").status_code == 404
+
+
+def test_the_list_of_what_a_link_can_reach(locked):
+    """A new address without a login is a decision, not an accident."""
+    paths = locked.app.openapi()["paths"]
+    assert {p for p in paths if p.startswith("/save")} == {
+        "/save/{word}", "/save/{word}/{number}/file", "/save/{word}/{number}/thumb"}

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.48.0 (2026-12-31)
+
+- Saving a picture with the QR code no longer asks for the password ([#36](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/36))
+
 ## 3.47.0 (2026-12-31)
 
 - The Backup page explains step by step how to accept the Syncthing backup folder, and says so when it is in the wrong place ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))

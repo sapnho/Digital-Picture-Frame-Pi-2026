@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.48.0",
+   "date": "2026-12-31",
+   "items": [
+    {
+     "text": "Saving a picture with the QR code no longer asks for the password (#36)",
+     "issues": [
+      36
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.47.0",
    "date": "2026-12-31",
    "items": [

@@ -102,13 +102,14 @@ def test_guests_need_no_password_and_get_nothing_else(config, frame):
     paths = HttpServer(frame, config.http).api.openapi()["paths"]
     assert len(paths) > 40
     for path, methods in paths.items():
-        if path.startswith("/add") or path == "/api/health":     # open for monitoring
+        # /api/health is open for monitoring; /save has its own list and its
+        # own tests in test_phone.py.
+        if path.startswith(("/add", "/save/")) or path == "/api/health":
             continue
         for method in methods:
             url = path.replace("{file_id}", "1").replace("{stored_as}", "x").replace(
                 "{action}", "next")
             assert client.request(method.upper(), url).status_code == 401, (method, url)
-    assert client.get("/save/1").status_code == 401
     assert client.get("/api/guest/card").status_code == 401
     assert frame.sent == []
 

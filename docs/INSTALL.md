@@ -304,7 +304,9 @@ the code with the phone's camera, and press and hold the picture on the page
 that opens. The phone has to be on the same network as the frame; a guest
 Wi-Fi usually is not. The code also tells people the frame's address, and
 without a password under **Web interface** they can open the settings there.
-With a password, the phone asks for it before it shows the picture.
+With a password, the settings stay shut, and saving the picture still works
+without it: the link in the code opens only what is on the frame at that
+moment, and it stops working an hour after the picture has gone.
 
 To let them add pictures of their own, switch on **Settings → Guests → Let
 guests add photos** and print the card with the code from the same page. A

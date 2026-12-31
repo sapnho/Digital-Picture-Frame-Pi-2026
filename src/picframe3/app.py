@@ -166,6 +166,8 @@ class PicFrame:
         self._qr_drawn: tuple | None = None
         self._qr_layout: tuple | None = None
         self._qr_check_at = 0.0
+        #: What the codes open: no password on these, so they run out.
+        self.save_links = phone.SaveLinks()
         self._location_pending: set[int] = set()
         #: The capture every waiting caller shares, so two open browser tabs
         #: asking for a screenshot at the same moment cost one read-back rather
@@ -983,22 +985,23 @@ class PicFrame:
     def _tick_pause_qr(self, now: float) -> None:
         """The QR code that hands the picture to a phone, while paused."""
         viewer = self.config.viewer
-        ids = tuple(r.id for r in self.current[:2] if r.id is not None)
-        if not (viewer.pause_qr and self.paused and ids):
+        paths = tuple(r.path for r in self.current[:2] if r.id is not None)
+        if not (viewer.pause_qr and self.paused and paths):
             self._show_pause_qr(None)
             self._qr_layout = None
             return
         at_top = (viewer.show_clock and overlay_builders.normalise_position(
             viewer.clock_position) == "BR")
-        layout = (ids, self.screen_size, self._info_top, at_top)
+        layout = (paths, self.screen_size, self._info_top, at_top)
         if layout == self._qr_layout and now < self._qr_check_at:
             return
         # Asked again every few seconds even when nothing has moved: a frame
         # paused for an evening can lose its Wi-Fi or be given a new address,
-        # and the code on the screen would then lead nowhere.
+        # and the code on the screen would then lead nowhere.  Asking for the
+        # word again is also what keeps the link alive while it is up.
         self._qr_layout = layout
         self._qr_check_at = now + 5.0
-        url = phone.page_url(self.config.http, ids)
+        url = phone.page_url(self.config.http, self.save_links.word(paths))
         self._show_pause_qr((url, *layout[1:]) if url else None)
 
     def _show_pause_qr(self, wanted: tuple | None) -> None:

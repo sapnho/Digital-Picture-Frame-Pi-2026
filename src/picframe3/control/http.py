@@ -1031,21 +1031,48 @@ class HttpServer:
             return FileResponse(record.path, filename=(
                 os.path.basename(record.path) if download else None))
 
-        # The page behind the QR code on a paused frame (viewer.pause_qr).  It
-        # shows nothing /api/library/photo does not, so it answers whether or
-        # not the code is switched on: one scanned a minute ago still works.
-        @api.get(phone.PAGE_PATH + "/{ids}", dependencies=guard,
-                 include_in_schema=False)
-        async def save_page(ids: str):
-            records = []
-            for file_id in phone.parse_ids(ids):
-                record = await _in_thread(self.app.library.get, file_id)
-                if record is not None and os.path.exists(record.path):
-                    records.append(record)
-            return Response(phone.page(records),
+        # -- the page behind the QR code of a paused frame -------------
+        # viewer.pause_qr.  No login on these three, on purpose: the word in
+        # the address is the key.  It opens the pictures that were on the
+        # frame with the code and nothing else, and it runs out; see
+        # phone.SaveLinks.  Switching the code off shuts the links at once.
+        def linked(word: str) -> dict[int, Any]:
+            """The pictures behind a word, by their place in it.  On a thread."""
+            library = self.app.library
+            if library is None or not self.app.config.viewer.pause_qr:
+                return {}
+            found = {}
+            for number, path in enumerate(self.app.save_links.paths(word), 1):
+                record = library.by_path(path)
+                if record is not None and not record.held and os.path.exists(path):
+                    found[number] = record
+            return found
+
+        async def linked_or_404(word: str, number: int) -> Any:
+            record = (await _in_thread(linked, word)).get(number)
+            if record is None:
+                raise HTTPException(404, "This link no longer works.")
+            return record
+
+        @api.get(phone.PAGE_PATH + "/{word}")
+        async def save_page(word: str):
+            records = await _in_thread(linked, word)
+            return Response(phone.page(word, records),
                             status_code=200 if records else 404,
                             media_type="text/html; charset=utf-8",
                             headers={"Cache-Control": "no-store"})
+
+        @api.get(phone.PAGE_PATH + "/{word}/{number}/file")
+        async def save_file(word: str, number: int, download: bool = Query(False)):
+            record = await linked_or_404(word, number)
+            return FileResponse(record.path, filename=(
+                os.path.basename(record.path) if download else None))
+
+        @api.get(phone.PAGE_PATH + "/{word}/{number}/thumb")
+        async def save_thumb(word: str, number: int):
+            record = await linked_or_404(word, number)
+            return await _thumbnail_response(record.path, bool(record.is_video),
+                                             versioned=False)
 
         # -- the page for guests ---------------------------------------
         # The page itself is in control/guest.py, and has no login.  These two
