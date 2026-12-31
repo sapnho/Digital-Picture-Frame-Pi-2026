@@ -415,8 +415,9 @@ guest:
   # folder chosen under Upload, with the same size limit; uploads from this
   # page itself do not have to be on.
   enabled: false
-  # Show Previous, Pause and Next to guests, so that they can stop on their
-  # photograph. A guest’s pause ends by itself after ten minutes.
+  # Show Previous, Pause and Next on the page for guests, so that they can
+  # stop on their photograph. A guest’s pause ends by itself after ten
+  # minutes.
   allow_controls: true
 
 # Turning GPS coordinates into place names for captions.

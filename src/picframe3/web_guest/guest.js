@@ -25,7 +25,6 @@ function say(text, bad) {
 
 /* ------------------------------------------------------------- the frame */
 let info = null;
-let added = false;          // has this guest put a photograph up yet?
 
 function minutes(seconds) {
   const m = Math.max(1, Math.round(seconds / 60));
@@ -39,9 +38,9 @@ function drawFrame() {
     ? `${info.videos ? "Photos and videos" : "Photos"}, up to ${info.max_file_mb} MB each.`
     : "Adding photos does not work on this frame at the moment.";
   $("#files").accept = "image/*," + (info.videos ? "video/*," : "") + ".heic,.heif,.avif";
-  // The buttons are for looking at the photograph that was just added.  A
-  // paused frame has them too, or a reloaded page could not end the pause.
-  $("#controls").hidden = !(info.controls && (added || info.paused));
+  // Always there when the owner allows them.  They used to wait for the first
+  // photograph, and nobody could tell where they were (issue #38).
+  $("#controls").hidden = !info.controls;
   const pause = $("#pause");
   pause.textContent = info.paused ? "Continue" : "Pause";
   pause.dataset.press = info.paused ? "resume" : "pause";
@@ -187,7 +186,6 @@ async function show(item) {
   }
   how(item, "Added");
   if (button) { button.disabled = false; button.textContent = "Show again"; }
-  added = true;
   await refresh();
   say(info && !info.display_on ? "Your photo is on the frame, but its screen is off at the moment."
     : "Your photo is on the frame!");

@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.46.3 (2026-12-31)
+
+- Previous, Pause and Next are always on the guest page when guests may control the slideshow ([#38](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/38))
+
 ## 3.46.2 (2026-12-31)
 
 - The guest page also opens at /add/ and /Add instead of answering "Not Found" ([#38](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/38))

@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.46.3",
+   "date": "2026-12-31",
+   "items": [
+    {
+     "text": "Previous, Pause and Next are always on the guest page when guests may control the slideshow (#38)",
+     "issues": [
+      38
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.46.2",
    "date": "2026-12-31",
    "items": [

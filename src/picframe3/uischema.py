@@ -230,7 +230,7 @@ NOTES = {
     "http.host": "`0.0.0.0` listens on every network; `127.0.0.1` only on the frame itself.",
     "http.port": "The port this page is served on.",
     "guest.enabled": "Let guests add photographs at `http://<this frame>:9000/add`. That page never asks for a password, so anybody on your network can add pictures there and put them on the screen straight away. The pictures go into the folder chosen under Upload, with the same size limit; uploads from this page itself do not have to be on.",
-    "guest.allow_controls": "Show Previous, Pause and Next to guests, so that they can stop on their photograph. A guest\u2019s pause ends by itself after ten minutes.",
+    "guest.allow_controls": "Show Previous, Pause and Next on the page for guests, so that they can stop on their photograph. A guest\u2019s pause ends by itself after ten minutes.",
     "http.auth_user": "Set this and the password to require a login.",
     "http.auth_password": "Only used when a user name is set.",
     "http.allow_delete": "Let the Remove button — and Home Assistant's *Remove current picture* — move pictures out of the library. Off refuses both, and a picture can then only be removed at the frame itself, with a button or a key. Nothing is ever unlinked either way: “remove” means moved to the deleted folder, and the Removed tab can put it back.",
