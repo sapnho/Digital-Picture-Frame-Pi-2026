@@ -2509,8 +2509,10 @@ function drawSync(s) {
     rows.push(`<p><strong>Running${s.version ? " · " + escapeHtml(s.version) : ""}</strong>
       ${folder ? `· ${fmt(folder.files)} files, ${bytes(folder.bytes)}
         ${folder.need_bytes ? `· ${bytes(folder.need_bytes)} still to come` : "· up to date"}`
-        : "· the frame's folder is not set up yet"}</p>`);
-    if (!folder) {
+        : s.answering ? "· the frame's folder is not set up yet"
+          : "· but it does not answer the frame just now"}</p>`);
+    // No answer is not "no folder": offering to set it up would be a guess.
+    if (!folder && s.answering) {
       rows.push(`<p><button class="btn btn-primary" data-sync="folder" type="button">
         Keep ${escapeHtml(s.folder_path)} in step</button></p>`);
     }

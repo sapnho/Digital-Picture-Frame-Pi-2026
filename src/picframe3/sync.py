@@ -36,6 +36,7 @@ import logging
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import urllib.error
 import urllib.parse
@@ -184,6 +185,21 @@ def folder_path(config) -> str:
 # Talking to it
 # --------------------------------------------------------------------------
 
+def _own_machine() -> ssl.SSLContext:
+    """HTTPS to the Syncthing on this machine, whatever its certificate says.
+
+    With "Use HTTPS for GUI" on, Syncthing serves a certificate it has signed
+    itself, and the ordinary check refuses that (issue #43).  There is nothing
+    for the check to protect here: the connection does not leave this machine,
+    and with HTTPS off the same request goes to the same port with no
+    certificate at all.
+    """
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
 class Client:
     """The smallest possible REST client for the Syncthing on this machine."""
 
@@ -193,6 +209,7 @@ class Client:
         self.base = base.rstrip("/")
         self.key = key
         self.timeout = timeout
+        self._tls = _own_machine() if self.base.startswith("https:") else None
 
     def __bool__(self) -> bool:
         return bool(self.base and self.key)
@@ -206,7 +223,8 @@ class Client:
             headers={"X-API-Key": self.key, "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with urllib.request.urlopen(request, timeout=self.timeout,
+                                        context=self._tls) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace").strip()[:200]

@@ -13,7 +13,12 @@ turn a mistake into a security hole rather than a bug report.
 
 from __future__ import annotations
 
+import http.server
 import pathlib
+import shutil
+import ssl
+import subprocess
+import threading
 
 import pytest
 
@@ -139,6 +144,46 @@ def test_a_client_with_nothing_to_talk_to_says_so(tmp_path, monkeypatch):
     monkeypatch.delenv("SYNCTHING_HOME", raising=False)
     with pytest.raises(sync.SyncError):
         sync.Client().get("/rest/system/status")
+
+
+@pytest.fixture
+def https_syncthing(tmp_path, monkeypatch):
+    """Something that answers like a Syncthing with "Use HTTPS for GUI" on."""
+    cert, key = tmp_path / "https-cert.pem", tmp_path / "https-key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-days", "2", "-subj", "/CN=picture-frame",
+                    "-keyout", str(key), "-out", str(cert)],
+                   check=True, capture_output=True)
+
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            good = self.headers["X-API-Key"] == "SEKRIT"
+            self.send_response(200 if good else 403)
+            self.end_headers()
+            self.wfile.write(b'{"myID": "ME"}' if good else b"no")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home = _write_config(tmp_path, monkeypatch, f"0.0.0.0:{server.server_port}")
+    file = home / ".local/state/syncthing/config.xml"
+    file.write_text(file.read_text("utf-8").replace('tls="false"', 'tls="true"'), "utf-8")
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is not installed")
+def test_syncthings_own_certificate_is_good_enough_on_this_machine(https_syncthing):
+    """HTTPS switched on in Syncthing made the frame lose it (issue #43)."""
+    client = sync.Client()
+    assert client.base == f"https://127.0.0.1:{https_syncthing.server_port}"
+    assert client.get("/rest/system/status") == {"myID": "ME"}
 
 
 # -- what may be written into another program's configuration ---------------

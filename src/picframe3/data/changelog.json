@@ -2,6 +2,18 @@
  "repo": "https://github.com/sapnho/Digital-Picture-Frame-Pi-2026",
  "versions": [
   {
+   "version": "3.48.1",
+   "date": "2026-12-31",
+   "items": [
+    {
+     "text": "The frame finds Syncthing again when its web page uses HTTPS (#43)",
+     "issues": [
+      43
+     ]
+    }
+   ]
+  },
+  {
    "version": "3.48.0",
    "date": "2026-12-31",
    "items": [

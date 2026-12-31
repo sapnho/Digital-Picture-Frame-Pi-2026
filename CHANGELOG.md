@@ -2,6 +2,10 @@
 
 Generated from the commit messages by `tools/gen_changelog.py`. Do not edit by hand.
 
+## 3.48.1 (2026-12-31)
+
+- The frame finds Syncthing again when its web page uses HTTPS ([#43](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/43))
+
 ## 3.48.0 (2026-12-31)
 
 - Saving a picture with the QR code no longer asks for the password ([#36](https://github.com/sapnho/Digital-Picture-Frame-Pi-2026/issues/36))
